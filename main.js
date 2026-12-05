@@ -314,6 +314,12 @@ function help(argv) {
             println("-Pacman game is played by pressing the arrow keys or WASD. Avoid the ghosts. Just for fun.");
             println("-The programmers never got around to building the Tetris game. They just...left one day in January 2009 to write lucrative error codes for another company and now I have to make up the ones for this system myself.");
             println("-Galaga game is played by shooting the aliens and avoiding their missiles. Press Space to fire, and Left and Right arrows to move. Just for fun.");
+            println("-Chamber is a 3D test chamber. Make two linked holes, walk through one, come out of the other. Mouse to look, WASD to move, left and right click for the holes. 5 chambers. Type 'help chamber' for more.");
+            break;
+        case "chamber":
+            println("'chamber' starts the next test chamber you haven't finished. 'chamber N' replays chamber N, if you've earned it.");
+            println("Left click makes a teal hole, right click a pink one, on pale honeycomb walls only. Walk into one, come out of the other. Whatever speed you go in with, you come out with.");
+            println("E picks up the crate. R restarts the chamber. Esc pauses. Q while paused brings you back to me. Finish all 5 and I might even notice.");
             break;
         case "achievements":
             println("'achievements' lists what you've earned and what you haven't. Mostly haven't.");
@@ -345,6 +351,7 @@ function game() {
     println("- tetris.exe");
     println("- dino.exe");
     println("- galaga.exe");
+    println("- chamber.exe");
     println();
     audio6.play();
 }
@@ -406,6 +413,1635 @@ function galagagame() {
     // mypacmangame = new Runner('.interstitial-wrapper');
 }
 
+
+// TEST CHAMBERS ('chamber'). A first-person 3D puzzle game: a gun that makes two linked holes,
+// a crate, a button, purple goo and a lot of momentum. Levels, textures and sounds are all made
+// in code. three.js comes from cdnjs the first time someone plays, so pages that never open a
+// chamber never download it.
+
+var CH = null;
+var CH_THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+var CH_COLORS = [0x22d3c5, 0xff3d9a];
+var CH_CSS = ["#22d3c5", "#ff3d9a"];
+var CH_PW = 0.6, CH_PH = 1.0;                  // a hole's half-width and half-height, in metres
+var CH_EYE = 1.6, CH_HEAD = 0.15, CH_RAD = 0.3; // the player's box, measured from the eye
+var CH_GRAV = 15, CH_JUMP = 5.6, CH_SPEED = 5, CH_MAXV = 34;
+var CH_SKIN = 0.06;                            // how far into a hole you get before it takes you
+var CH_DEEP = 1.8;                             // how far behind a hole walls stop being solid
+
+var CH_LINES = {
+    done: [
+        "Chamber complete. I've filed it under 'luck'.",
+        "You did it. I'm updating your file. The word I'm adding is 'adequate'.",
+        "Well done. That's what I'd say if I meant it.",
+        "Correct. Statistically, that had to happen eventually."
+    ],
+    die: [
+        "That was the goo. I did mention the goo.",
+        "Reassembling you. Some of the parts may be in a different order.",
+        "You dissolved. I've noted it as a learning experience. For you."
+    ]
+};
+
+var CH_STYLE = [
+    "#ch_wrap{position:fixed;left:0;top:0;right:0;bottom:0;z-index:1000001;background:#14110c;font-family:'Lucida Console',Monaco,monospace;color:#e8b04a;user-select:none;-webkit-user-select:none;overflow:hidden}",
+    "#ch_wrap canvas{display:block;width:100%;height:100%}",
+    "#ch_cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none}",
+    "#ch_title{position:absolute;left:18px;top:14px;font-size:12px;letter-spacing:2px;text-shadow:0 0 6px #000;pointer-events:none}",
+    "#ch_sub{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);width:max-content;max-width:min(720px,88vw);box-sizing:border-box;background:rgba(10,8,5,.78);padding:8px 14px;font-size:15px;line-height:1.45;border-left:3px solid #e8b04a;display:none;pointer-events:none}",
+    "#ch_overlay{position:absolute;left:0;top:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,5,.6);cursor:pointer}",
+    "#ch_overlay .ch_box{max-width:560px;margin:16px;padding:22px 26px;border:1px solid #6b4b14;background:rgba(20,16,10,.94);font-size:13px;line-height:1.8}",
+    "#ch_overlay h2{margin:0 0 6px;font-size:18px;letter-spacing:3px;color:#f2c46a;font-weight:normal}",
+    "#ch_overlay .ch_go{display:inline-block;margin:8px 0 14px;padding:6px 14px;border:1px solid #e8b04a;color:#f2c46a}",
+    "#ch_overlay .ch_keys{color:#b78116}",
+    "#ch_fade,#ch_flash{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;pointer-events:none;transition:opacity .6s}",
+    "#ch_fade{background:#000}",
+    "#ch_flash{background:#8a1e9c;transition:opacity .9s}"
+].join("");
+
+function chamber(argv) {
+    abort = function () { };
+    if (CH) {
+        return;
+    }
+    let count = chLevels().length;
+    let best = Math.min(memLoad().chamberBest || 0, count);
+    let start = best >= count ? 0 : best;
+    let n = parseInt(argv && argv[0], 10);
+    if (!isNaN(n)) {
+        if (n < 1 || n > count) {
+            println("There are " + count + " test chambers. Counting is part of the test. You failed it.");
+            return;
+        }
+        if (n - 1 > best) {
+            println("Chamber " + n + " is locked. Finish chamber " + (best + 1) + " first. Skipping ahead is how accidents become policy.");
+            return;
+        }
+        start = n - 1;
+    }
+    println("Loading test chamber " + (start + 1) + " of " + count + ". Mouse and keyboard required. Courage optional.");
+    cc();
+    chLoadThree(function (ok) {
+        if (!ok) {
+            println("ERROR: the 3D engine didn't load. The test chambers are offline. So, it seems, are you.");
+            oc();
+            return;
+        }
+        try {
+            chOpen(start);
+            abort = chQuit;
+        } catch (e) {
+            console.error(e);
+            chClose();
+            println("ERROR: this browser can't draw the test chambers. They need WebGL. I need better subjects.");
+            oc();
+        }
+    });
+}
+
+function chLoadThree(cb) {
+    if (window.THREE && window.THREE.WebGLRenderer) {
+        cb(true);
+        return;
+    }
+    let s = document.createElement("script");
+    s.src = CH_THREE_URL;
+    s.onload = function () { cb(!!(window.THREE && window.THREE.WebGLRenderer)); };
+    s.onerror = function () { cb(false); };
+    document.head.appendChild(s);
+}
+
+// LEVELS. Boxes are [x0, y0, z0, x1, y1, z1, kind]. Kinds: "p" pale panels that take holes,
+// "m" dark metal that doesn't, "x" the exit sign. You start near z = 0 and head towards -z.
+
+// A room with a door in its far (north) wall and an exit alcove behind it.
+function chRoom(o) {
+    let T = 0.5, yb = o.yb || 0, b = [], strips = [];
+    let x0 = o.x0, x1 = o.x1, z0 = o.z0, z1 = o.z1, h = o.h;
+    if (o.f) {
+        b.push([x0 - T, -T, z0 - T, x1 + T, 0, z1 + T, o.f]);
+    }
+    b.push([x0 - T, h, z0 - T, x1 + T, h + T, z1 + T, o.c]);
+    b.push([x0 - T, yb, z0, x0, h, z1, o.w]);
+    b.push([x1, yb, z0, x1 + T, h, z1, o.e]);
+    b.push([x0, yb, z1, x1, h, z1 + T, o.s]);
+    let d = o.door, dx0 = d.x - 0.8, dx1 = d.x + 0.8, dy = d.y, za = z0 - T, zb = z0 - 3.5;
+    b.push([x0, yb, z0 - T, dx0, h, z0, o.n]);
+    b.push([dx1, yb, z0 - T, x1, h, z0, o.n]);
+    if (dy > yb) {
+        b.push([dx0, yb, z0 - T, dx1, dy, z0, o.n]);
+    }
+    b.push([dx0, dy + 2.6, z0 - T, dx1, h, z0, o.n]);
+    b.push([d.x - 1.3, dy - T, zb - T, d.x + 1.3, dy, za, "m"]);
+    b.push([d.x - 1.3, dy + 2.6, zb - T, d.x + 1.3, dy + 3.1, za, "m"]);
+    b.push([d.x - 1.3, dy, zb, dx0, dy + 2.6, za, "m"]);
+    b.push([dx1, dy, zb, d.x + 1.3, dy + 2.6, za, "m"]);
+    b.push([dx0, dy, zb - T, dx1, dy + 2.6, zb, "x"]);
+    for (let z = z1 - 2.5; z > z0 + 1; z -= 4) {
+        strips.push([(x0 + x1) / 2, h - 0.02, z]);
+    }
+    return {
+        boxes: b,
+        strips: strips,
+        exit: [dx0, dy, zb, dx1, dy + 2.6, z0 - 1.6],
+        door: o.locked ? [dx0, dy, z0 - 0.4, dx1, dy + 2.6, z0 - 0.1] : null
+    };
+}
+
+function chLevel(r, o) {
+    o.boxes = r.boxes;
+    o.strips = r.strips;
+    o.exit = r.exit;
+    o.door = r.door;
+    o.goo = o.goo || [];
+    o.portals = o.portals || [];
+    return o;
+}
+
+function chLevels() {
+    let L = [], r;
+
+    // 1. Both holes are already there. Walk through.
+    r = chRoom({ x0: -5, x1: 5, z0: -20, z1: 0, h: 5, f: "m", c: "m", n: "m", s: "p", e: "p", w: "p", door: { x: 0, y: 0 } });
+    r.boxes.push([-5, 0, -10.5, 5, 5, -10, "m"]);
+    L.push(chLevel(r, {
+        name: "Orientation", gun: 0, spawn: [0, 0, -3], yaw: 0,
+        portals: [
+            { i: 0, p: [-2.5, 1, -10], n: [0, 0, 1], u: [0, 1, 0] },
+            { i: 1, p: [-5, 1, -15], n: [1, 0, 0], u: [0, 1, 0] }
+        ],
+        lines: [
+            "Welcome to the test chambers. I built them myself, out of spite and spare floor.",
+            "There's a wall in your way. There's also a hole in it. Walk into the teal one.",
+            "You'll come out of the pink one. Don't ask me how. Ask me why. Actually, don't."
+        ]
+    }));
+
+    // 2. One hole is up on the platform. You make the other one.
+    r = chRoom({ x0: -6, x1: 6, z0: -18, z1: 0, h: 9, f: "m", c: "m", n: "m", s: "p", e: "p", w: "p", door: { x: 0, y: 4 } });
+    r.boxes.push([-6, 0, -18, 6, 4, -12, "m"]);
+    L.push(chLevel(r, {
+        name: "Altitude", gun: 1, spawn: [0, 0, -3], yaw: 0,
+        portals: [{ i: 1, p: [-6, 5.05, -15], n: [1, 0, 0], u: [0, 1, 0] }],
+        lines: [
+            "This is a hole gun. It makes one hole. The other one is already up there, where you aren't.",
+            "Left click a pale wall. Dark metal won't take it. Neither would I."
+        ]
+    }));
+
+    // 3. The crate is on a ledge. The button is on the floor. The door is shut.
+    r = chRoom({ x0: -7, x1: 7, z0: -20, z1: 0, h: 6, f: "m", c: "m", n: "m", s: "p", e: "p", w: "p", door: { x: 0, y: 0 }, locked: true });
+    r.boxes.push([3.5, 0, -9, 7, 3, -4, "m"]);
+    L.push(chLevel(r, {
+        name: "Freight", gun: 2, spawn: [-3, 0, -2.5], yaw: 0,
+        crate: [5.25, 3.35, -6.5], button: [0, 0, -15],
+        lines: [
+            "Two holes now. Left click makes teal. Right click makes pink.",
+            "The crate goes on the button. Press E to pick it up. That's the entire science."
+        ]
+    }));
+
+    // 4. Carry the crate through the holes, over the goo, up to the button.
+    r = chRoom({ x0: -7, x1: 7, z0: -24, z1: 0, h: 9, f: "m", c: "m", n: "m", s: "p", e: "m", w: "m", door: { x: 0, y: 4 }, locked: true });
+    r.boxes.push([-7, 0, -6, 7, 1.5, 0, "m"]);
+    r.boxes.push([-7, 0, -24, 7, 4, -14, "m"]);
+    r.boxes.push([-7, 4, -23, -6.5, 9, -15, "p"]);
+    L.push(chLevel(r, {
+        name: "Delivery", gun: 2, spawn: [-2, 1.5, -2.5], yaw: 0,
+        crate: [3, 1.85, -3], button: [2, 4, -19],
+        goo: [[-7, -14, 7, -6, 1.0]],
+        lines: [
+            "The purple liquid isn't water. It isn't anything you'd survive.",
+            "The crate comes with you through the holes. It's the only one here who trusts you."
+        ]
+    }));
+
+    // 5. Fall fast into one hole, fly out of the other, clear the goo.
+    r = chRoom({ x0: -6, x1: 6, z0: -26, z1: 0, h: 13, f: null, c: "m", n: "m", s: "p", e: "m", w: "m", yb: -2.5, door: { x: 0, y: 0 } });
+    r.boxes.push([-6.5, -0.5, -8, 6.5, 0, 0.5, "p"]);
+    r.boxes.push([-6.5, -2.5, -8, 6.5, -0.5, 0.5, "m"]);
+    r.boxes.push([-6.5, -2.5, -16, 6.5, -2, -8, "m"]);
+    r.boxes.push([-6.5, -2.5, -26.5, 6.5, 0, -16, "m"]);
+    r.boxes.push([3, 0, -8, 6, 8, -3, "m"]);
+    r.boxes.push([5.5, 8, -8, 6, 13, -3, "p"]);
+    L.push(chLevel(r, {
+        name: "Momentum", gun: 2, spawn: [-2, 0, -4], yaw: 0,
+        goo: [[-6, -16, 6, -8, -1.2]],
+        lines: [
+            "Things that fall fast into one hole come out of the other one just as fast.",
+            "That isn't a metaphor. It's the only way across. Find somewhere high."
+        ]
+    }));
+
+    return L;
+}
+
+// TEXTURES. All drawn on canvases, all tileable.
+
+function chCanvasTex(w, h, draw, repeat) {
+    let c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    draw(c.getContext("2d"), w, h);
+    let t = new THREE.CanvasTexture(c);
+    if (repeat !== false) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    }
+    t.anisotropy = 4;
+    return t;
+}
+
+function chGrain(g, w, h, amt) {
+    let img = g.getImageData(0, 0, w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+        let n = (Math.random() - 0.5) * amt;
+        d[i] += n;
+        d[i + 1] += n;
+        d[i + 2] += n;
+    }
+    g.putImageData(img, 0, 0);
+}
+
+// Pale honeycomb tiles: the surfaces that take holes.
+function chTexPanel() {
+    return chCanvasTex(256, 256, function (g) {
+        g.fillStyle = "#cbc3ad";
+        g.fillRect(0, 0, 256, 256);
+        let rx = 64 / Math.sqrt(3), ry = 64 / 1.5;
+        for (let j = -1; j <= 5; j++) {
+            for (let i = -1; i <= 4; i++) {
+                let cx = i * 64 + (j & 1 ? 32 : 0), cy = j * 64;
+                let s = (((i % 4) + 4) % 4) * 5 + (((j % 4) + 4) % 4) * 11;
+                let v = 196 + ((s * 37) % 19) - 9;
+                g.beginPath();
+                for (let k = 0; k < 6; k++) {
+                    let a = -Math.PI / 2 + k * Math.PI / 3;
+                    g[k ? "lineTo" : "moveTo"](cx + rx * Math.cos(a), cy + ry * Math.sin(a));
+                }
+                g.closePath();
+                g.fillStyle = "rgb(" + (v + 6) + "," + v + "," + (v - 16) + ")";
+                g.fill();
+                g.lineWidth = 3;
+                g.strokeStyle = "#958b75";
+                g.stroke();
+            }
+        }
+        chGrain(g, 256, 256, 14);
+    });
+}
+
+// Dark brushed metal with seams and rivets: no holes allowed.
+function chTexMetal() {
+    return chCanvasTex(256, 256, function (g) {
+        g.fillStyle = "#2e343c";
+        g.fillRect(0, 0, 256, 256);
+        g.strokeStyle = "rgba(255,255,255,0.035)";
+        g.lineWidth = 7;
+        for (let k = -8; k <= 8; k++) {
+            g.beginPath();
+            g.moveTo(k * 32, 0);
+            g.lineTo(k * 32 + 256, 256);
+            g.stroke();
+        }
+        g.strokeStyle = "#1b1f25";
+        g.lineWidth = 5;
+        g.strokeRect(0, 0, 256, 256);
+        g.beginPath();
+        g.moveTo(0, 128);
+        g.lineTo(256, 128);
+        g.stroke();
+        g.fillStyle = "#4b545f";
+        [[14, 14], [242, 14], [14, 114], [242, 114], [14, 142], [242, 142], [14, 242], [242, 242]].forEach(function (p) {
+            g.beginPath();
+            g.arc(p[0], p[1], 3.5, 0, Math.PI * 2);
+            g.fill();
+        });
+        chGrain(g, 256, 256, 10);
+    });
+}
+
+function chTexDoor() {
+    return chCanvasTex(128, 256, function (g) {
+        g.fillStyle = "#3a4048";
+        g.fillRect(0, 0, 128, 256);
+        g.save();
+        g.beginPath();
+        g.rect(0, 108, 128, 40);
+        g.clip();
+        g.fillStyle = "#d9a400";
+        g.fillRect(0, 108, 128, 40);
+        g.fillStyle = "#15171a";
+        for (let x = -48; x < 168; x += 28) {
+            g.beginPath();
+            g.moveTo(x, 108);
+            g.lineTo(x + 14, 108);
+            g.lineTo(x + 54, 148);
+            g.lineTo(x + 40, 148);
+            g.fill();
+        }
+        g.restore();
+        g.fillStyle = "#1b1f25";
+        g.fillRect(62, 0, 4, 256);
+        chGrain(g, 128, 256, 10);
+    }, false);
+}
+
+function chTexCrate() {
+    return chCanvasTex(128, 128, function (g) {
+        g.fillStyle = "#262b31";
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = "#71899a";
+        g.fillRect(14, 14, 100, 100);
+        g.strokeStyle = "#262b31";
+        g.lineWidth = 9;
+        g.beginPath();
+        g.moveTo(14, 14);
+        g.lineTo(114, 114);
+        g.moveTo(114, 14);
+        g.lineTo(14, 114);
+        g.stroke();
+        g.fillStyle = "#e9e1cc";
+        g.beginPath();
+        g.arc(64, 64, 24, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#262b31";
+        g.beginPath();
+        g.arc(64, 64, 15, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#f2b33d";
+        g.beginPath();
+        g.arc(64, 64, 8, 0, Math.PI * 2);
+        g.fill();
+        chGrain(g, 128, 128, 12);
+    }, false);
+}
+
+function chTexExit() {
+    return chCanvasTex(128, 208, function (g) {
+        g.fillStyle = "#06240f";
+        g.fillRect(0, 0, 128, 208);
+        g.strokeStyle = "#49ff8a";
+        g.lineWidth = 6;
+        g.strokeRect(8, 8, 112, 192);
+        g.fillStyle = "#49ff8a";
+        g.font = "bold 30px monospace";
+        g.textAlign = "center";
+        g.fillText("EXIT", 64, 70);
+        g.beginPath();
+        g.moveTo(64, 96);
+        g.lineTo(92, 136);
+        g.lineTo(36, 136);
+        g.closePath();
+        g.fill();
+        g.fillRect(54, 136, 20, 36);
+    }, false);
+}
+
+function chTexGoo() {
+    return chCanvasTex(256, 256, function (g) {
+        g.fillStyle = "#2b0f45";
+        g.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 70; i++) {
+            let x = Math.random() * 256, y = Math.random() * 256, r = 6 + Math.random() * 28;
+            g.fillStyle = "rgba(" + Math.floor(140 + Math.random() * 80) + ",60,255,0.13)";
+            for (let ox = -256; ox <= 256; ox += 256) {
+                for (let oy = -256; oy <= 256; oy += 256) {
+                    g.beginPath();
+                    g.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+                    g.fill();
+                }
+            }
+        }
+    });
+}
+
+// A box mesh whose texture is laid out in world space, so neighbouring boxes line up.
+function chBoxGeo(min, max, tile) {
+    let w = max[0] - min[0], h = max[1] - min[1], d = max[2] - min[2];
+    let c = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+    let g = new THREE.BoxGeometry(w, h, d);
+    if (tile) {
+        let pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+        for (let i = 0; i < pos.count; i++) {
+            let x = pos.getX(i) + c[0], y = pos.getY(i) + c[1], z = pos.getZ(i) + c[2];
+            if (Math.abs(nor.getX(i)) > 0.5) {
+                uv.setXY(i, z / tile, y / tile);
+            } else if (Math.abs(nor.getY(i)) > 0.5) {
+                uv.setXY(i, x / tile, z / tile);
+            } else {
+                uv.setXY(i, x / tile, y / tile);
+            }
+        }
+        uv.needsUpdate = true;
+    }
+    return g;
+}
+
+var CH_PORTAL_FRAG = [
+    "uniform sampler2D map;",
+    "uniform vec2 res;",
+    "uniform vec3 color;",
+    "uniform float time;",
+    "uniform float open;",
+    "varying vec2 vUv;",
+    "void main() {",
+    "    vec2 c = vUv * 2.0 - 1.0;",
+    "    float r = length(c);",
+    "    if (r > 1.0) discard;",
+    "    float a = atan(c.y, c.x);",
+    "    vec3 col;",
+    "    if (open > 0.5) {",
+    "        col = texture2D(map, gl_FragCoord.xy / res).rgb;",
+    "    } else {",
+    "        float s = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - time * 2.5);",
+    "        col = color * (0.18 + 0.45 * s * (1.0 - r * 0.6));",
+    "    }",
+    "    float edge = smoothstep(0.78, 1.0, r);",
+    "    float shimmer = 0.75 + 0.25 * sin(time * 4.0 + a * 6.0);",
+    "    gl_FragColor = vec4(mix(col, color * shimmer, edge), 1.0);",
+    "}"
+].join("\n");
+
+function chOpen(start) {
+    CH = {
+        timers: [], sayTimers: [], said: {}, keys: {}, pending: null,
+        portals: [null, null], pv: [], xform: [null, null], xrot: [null, null],
+        tex: {}, mats: {}, time: 0, bob: 0, gunKick: 0, yaw: 0, pitch: 0, locked: false, done: false
+    };
+    let wrap = document.createElement("div");
+    wrap.id = "ch_wrap";
+    wrap.innerHTML = "<style>" + CH_STYLE + "</style>" +
+        "<canvas id='ch_canvas'></canvas>" +
+        "<svg id='ch_cross' viewBox='-22 -22 44 44'>" +
+        "<path id='ch_x0' d='M -7 -9 L -11 -9 L -11 9 L -7 9' fill='none' stroke-width='2.5'/>" +
+        "<path id='ch_x1' d='M 7 -9 L 11 -9 L 11 9 L 7 9' fill='none' stroke-width='2.5'/>" +
+        "<circle r='1.4' fill='#f4ead2'/></svg>" +
+        "<div id='ch_title'></div><div id='ch_sub'></div><div id='ch_flash'></div><div id='ch_fade'></div><div id='ch_overlay'></div>";
+    document.body.appendChild(wrap);
+    CH.wrap = wrap;
+    CH.canvas = wrap.querySelector("#ch_canvas");
+
+    let renderer = new THREE.WebGLRenderer({ canvas: CH.canvas, antialias: true });
+    CH.renderer = renderer;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setClearColor(0x14110c);
+
+    let scene = new THREE.Scene();
+    CH.scene = scene;
+    scene.fog = new THREE.Fog(0x14110c, 30, 90);
+    scene.add(new THREE.HemisphereLight(0xfff2dc, 0x3a4250, 0.95));
+    let sun = new THREE.DirectionalLight(0xffffff, 0.45);
+    sun.position.set(0.4, 1, 0.25);
+    scene.add(sun);
+
+    let cam = new THREE.PerspectiveCamera(75, 1, 0.02, 200);
+    cam.rotation.order = "YXZ";
+    scene.add(cam);
+    CH.camera = cam;
+    CH.vcam = new THREE.PerspectiveCamera(75, 1, 0.02, 200);
+
+    CH.tex = { panel: chTexPanel(), metal: chTexMetal(), door: chTexDoor(), crate: chTexCrate(), exit: chTexExit(), goo: chTexGoo() };
+    CH.mats = {
+        p: new THREE.MeshLambertMaterial({ map: CH.tex.panel }),
+        m: new THREE.MeshLambertMaterial({ map: CH.tex.metal }),
+        x: new THREE.MeshBasicMaterial({ map: CH.tex.exit }),
+        door: new THREE.MeshLambertMaterial({ map: CH.tex.door }),
+        crate: new THREE.MeshLambertMaterial({ map: CH.tex.crate }),
+        goo: new THREE.MeshBasicMaterial({ map: CH.tex.goo }),
+        strip: new THREE.MeshBasicMaterial({ color: 0xfff1d0 }),
+        dark: new THREE.MeshLambertMaterial({ color: 0x23272d })
+    };
+
+    // The gun lives in its own little scene, drawn last over a cleared depth buffer,
+    // so it never sinks into a wall and never shows up in the holes.
+    CH.gunScene = new THREE.Scene();
+    CH.gunScene.add(new THREE.HemisphereLight(0xfff2dc, 0x3a4250, 1.0));
+    let gunSun = new THREE.DirectionalLight(0xffffff, 0.6);
+    gunSun.position.set(-0.3, 1, 0.6);
+    CH.gunScene.add(gunSun);
+    CH.gunCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
+    CH.gunScene.add(CH.gunCam);
+    let gun = new THREE.Group();
+    let gunPart = function (geo, color, x, y, z, rx) {
+        let m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: color }));
+        m.position.set(x, y, z);
+        m.rotation.x = rx || 0;
+        gun.add(m);
+        return m;
+    };
+    gunPart(new THREE.CylinderGeometry(0.052, 0.06, 0.34, 18), 0xd9d2c0, 0, 0, 0, Math.PI / 2);
+    gunPart(new THREE.CylinderGeometry(0.064, 0.064, 0.05, 18), 0x2c3138, 0, 0, -0.1, Math.PI / 2);
+    gunPart(new THREE.CylinderGeometry(0.075, 0.05, 0.08, 18), 0x2c3138, 0, 0, -0.2, Math.PI / 2);
+    gunPart(new THREE.BoxGeometry(0.05, 0.11, 0.07), 0x2c3138, 0, -0.08, 0.07);
+    CH.gunTip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), new THREE.MeshBasicMaterial({ color: CH_COLORS[0] }));
+    CH.gunTip.position.set(0, 0, -0.255);
+    gun.add(CH.gunTip);
+    gun.rotation.set(0.04, 0.1, 0);
+    gun.scale.setScalar(0.8);
+    CH.gunCam.add(gun);
+    CH.gun = gun;
+
+    // Your own body. Only visible when you see yourself through a hole.
+    let body = new THREE.Group();
+    let torso = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 1.3, 14), new THREE.MeshLambertMaterial({ color: 0x5a6470 }));
+    torso.position.y = -0.95;
+    let head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshLambertMaterial({ color: 0xd8b48a }));
+    head.position.y = -0.1;
+    body.add(torso, head);
+    body.visible = false;
+    scene.add(body);
+    CH.body = body;
+
+    // The two holes. Each one gets a picture of the view out of the other.
+    for (let i = 0; i < 2; i++) {
+        let rt = new THREE.WebGLRenderTarget(4, 4);
+        let mat = new THREE.ShaderMaterial({
+            uniforms: {
+                map: { value: rt.texture },
+                res: { value: new THREE.Vector2(1, 1) },
+                color: { value: new THREE.Color(CH_COLORS[i]) },
+                time: { value: 0 },
+                open: { value: 0 }
+            },
+            vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+            fragmentShader: CH_PORTAL_FRAG,
+            polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+        });
+        let flat = new THREE.MeshBasicMaterial({ color: CH_COLORS[i], polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+        let disc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), mat);
+        let ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.12, 48), new THREE.MeshBasicMaterial({ color: CH_COLORS[i], polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+        disc.visible = ring.visible = false;
+        scene.add(disc, ring);
+        CH.pv.push({ rt: rt, mat: mat, flat: flat, disc: disc, ring: ring });
+    }
+
+    CH.ray = new THREE.Raycaster();
+    CH.center = new THREE.Vector2(0, 0);
+    CH.frustum = new THREE.Frustum();
+    CH.projView = new THREE.Matrix4();
+    CH.tmpM = new THREE.Matrix4();
+    CH.sphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
+    CH.clip = new THREE.Plane();
+    CH.clipList = [CH.clip];
+    CH.noClip = [];
+    CH.R180 = new THREE.Matrix4().makeRotationY(Math.PI);
+    CH.player = { p: [0, 0, 0], v: [0, 0, 0], lo: [-CH_RAD, -CH_EYE, -CH_RAD], hi: [CH_RAD, CH_HEAD, CH_RAD], grounded: false, isPlayer: true };
+
+    wrap.querySelector("#ch_overlay").onclick = function () {
+        try {
+            let p = CH.canvas.requestPointerLock();
+            if (p && p.catch) {
+                p.catch(function () { });
+            }
+        } catch (e) { }
+    };
+    window.addEventListener("keydown", chKeyDown, true);
+    window.addEventListener("keyup", chKeyUp, true);
+    window.addEventListener("resize", chResize);
+    document.addEventListener("mousemove", chMouseMove);
+    document.addEventListener("mousedown", chMouseDown);
+    document.addEventListener("contextmenu", chContextMenu);
+    document.addEventListener("pointerlockchange", chLockChange);
+    document.addEventListener("pointerlockerror", chLockError);
+
+    chResize();
+    chLoadLevel(start);
+    chOverlay("start");
+    CH.last = performance.now() / 1000;
+    CH.raf = requestAnimationFrame(chFrame);
+}
+
+function chClose() {
+    if (!CH) {
+        return;
+    }
+    let c = CH;
+    CH = null;
+    abort = function () { };
+    cancelAnimationFrame(c.raf);
+    c.timers.forEach(clearTimeout);
+    c.sayTimers.forEach(clearTimeout);
+    window.removeEventListener("keydown", chKeyDown, true);
+    window.removeEventListener("keyup", chKeyUp, true);
+    window.removeEventListener("resize", chResize);
+    document.removeEventListener("mousemove", chMouseMove);
+    document.removeEventListener("mousedown", chMouseDown);
+    document.removeEventListener("contextmenu", chContextMenu);
+    document.removeEventListener("pointerlockchange", chLockChange);
+    document.removeEventListener("pointerlockerror", chLockError);
+    try {
+        if (document.pointerLockElement === c.canvas) {
+            document.exitPointerLock();
+        }
+    } catch (e) { }
+    try {
+        [c.scene, c.gunScene].forEach(function (sc) {
+            if (!sc) {
+                return;
+            }
+            sc.traverse(function (o) {
+                if (o.geometry) {
+                    o.geometry.dispose();
+                }
+                if (o.material && o.material.dispose) {
+                    o.material.dispose();
+                }
+            });
+        });
+        c.pv.forEach(function (pv) { pv.rt.dispose(); pv.flat.dispose(); });
+        Object.keys(c.tex).forEach(function (k) { c.tex[k].dispose(); });
+        Object.keys(c.mats).forEach(function (k) { c.mats[k].dispose(); });
+        if (c.renderer) {
+            c.renderer.dispose();
+            c.renderer.forceContextLoss();
+        }
+    } catch (e) { }
+    if (c.wrap && c.wrap.parentNode) {
+        c.wrap.parentNode.removeChild(c.wrap);
+    }
+}
+
+function chQuit() {
+    let n = CH ? CH.level + 1 : 1;
+    chClose();
+    println("You left test chamber " + n + ". I saved your progress. I didn't have to.");
+    oc();
+}
+
+function chFinish() {
+    achieve("chambers");
+    chClose();
+    println("That was the last test chamber.");
+    println("There's no cake at the end. There's this console. You've seen it.");
+    println("I'll tell the other test subjects you did well. There aren't any. I'll tell them anyway.");
+    println("Type 'chamber N' to run one again. I'll be watching. I'm always watching.");
+    oc();
+}
+
+function chLoadLevel(i) {
+    let L = chLevels()[i];
+    CH.level = i;
+    CH.L = L;
+    CH.done = false;
+    if (CH.group) {
+        CH.scene.remove(CH.group);
+        CH.group.traverse(function (o) {
+            if (o.geometry) {
+                o.geometry.dispose();
+            }
+        });
+    }
+    let g = new THREE.Group();
+    CH.group = g;
+    CH.scene.add(g);
+    CH.solids = [];
+    CH.shootables = [];
+    L.boxes.forEach(function (b) { chAddSolid(b, g); });
+
+    CH.door = null;
+    if (L.door) {
+        let d = chAddSolid(L.door.concat(["door"]), g);
+        d.door = true;
+        d.amt = 0;
+        d.baseY = d.mesh.position.y;
+        CH.door = d;
+    }
+    CH.exit = { min: L.exit.slice(0, 3), max: L.exit.slice(3, 6) };
+
+    L.strips.forEach(function (s) {
+        let m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.6), CH.mats.strip);
+        m.rotation.x = Math.PI / 2;
+        m.position.set(s[0], s[1], s[2]);
+        g.add(m);
+    });
+
+    CH.goo = L.goo;
+    CH.goo.forEach(function (q) {
+        let w = q[2] - q[0], d = q[3] - q[1];
+        let geo = new THREE.PlaneGeometry(w, d);
+        let uv = geo.attributes.uv;
+        for (let k = 0; k < uv.count; k++) {
+            uv.setXY(k, uv.getX(k) * w / 4, uv.getY(k) * d / 4);
+        }
+        let m = new THREE.Mesh(geo, CH.mats.goo);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set((q[0] + q[2]) / 2, q[4], (q[1] + q[3]) / 2);
+        g.add(m);
+    });
+
+    CH.button = null;
+    if (L.button) {
+        let b = L.button;
+        let base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.1, 28), CH.mats.dark);
+        base.position.set(b[0], b[1] + 0.05, b[2]);
+        let mat = new THREE.MeshLambertMaterial({ color: 0xd2402f });
+        let top = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 28), mat);
+        top.position.set(b[0], b[1] + 0.14, b[2]);
+        g.add(base, top);
+        CH.button = { p: b, top: top, mat: mat, pressed: false };
+    }
+
+    CH.crate = null;
+    if (L.crate) {
+        let mesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), CH.mats.crate);
+        g.add(mesh);
+        CH.shootables.push(mesh);
+        CH.crate = { p: L.crate.slice(), v: [0, 0, 0], lo: [-0.35, -0.35, -0.35], hi: [0.35, 0.35, 0.35], start: L.crate.slice(), held: false, grounded: false, mesh: mesh };
+        mesh.position.fromArray(CH.crate.p);
+    }
+
+    CH.portals = [null, null];
+    CH.xform = [null, null];
+    CH.xrot = [null, null];
+    CH.pv.forEach(function (pv) {
+        pv.disc.visible = pv.ring.visible = false;
+        pv.mat.uniforms.open.value = 0;
+    });
+    L.portals.forEach(function (s) {
+        let n = new THREE.Vector3().fromArray(s.n), pos = new THREE.Vector3().fromArray(s.p);
+        let probe = [s.p[0] - s.n[0] * 0.02, s.p[1] - s.n[1] * 0.02, s.p[2] - s.n[2] * 0.02];
+        let host = CH.solids.filter(function (b) { return chInside(probe, b); })[0];
+        chSetPortal(s.i, chMakePortal(s.i, pos, n, new THREE.Vector3().fromArray(s.u), host));
+    });
+    chCrosshair();
+
+    CH.gun.visible = L.gun > 0;
+    CH.gunTip.material.color.setHex(CH_COLORS[0]);
+    CH.wrap.querySelector("#ch_title").textContent = "CHAMBER " + chPad(i + 1) + " / " + chPad(chLevels().length) + "  ·  " + L.name.toUpperCase();
+    chSpawn();
+    CH.said = {};
+    chSub("");
+    CH.sayTimers.forEach(clearTimeout);
+    if (CH.locked) {
+        chSay(L.lines);
+    } else {
+        CH.pending = L.lines;
+    }
+}
+
+function chAddSolid(b, g) {
+    let kind = b[6];
+    let s = { min: b.slice(0, 3), max: b.slice(3, 6), kind: kind, open: false };
+    let mesh = new THREE.Mesh(chBoxGeo(s.min, s.max, kind === "p" || kind === "m" ? 2 : 0), CH.mats[kind]);
+    mesh.position.set((s.min[0] + s.max[0]) / 2, (s.min[1] + s.max[1]) / 2, (s.min[2] + s.max[2]) / 2);
+    mesh.userData.solid = s;
+    s.mesh = mesh;
+    g.add(mesh);
+    CH.solids.push(s);
+    CH.shootables.push(mesh);
+    return s;
+}
+
+function chSpawn() {
+    let L = CH.L, P = CH.player;
+    P.p = [L.spawn[0], L.spawn[1] + CH_EYE, L.spawn[2]];
+    P.v = [0, 0, 0];
+    P.grounded = false;
+    CH.yaw = L.yaw || 0;
+    CH.pitch = 0;
+}
+
+function chRestart() {
+    chLoadLevel(CH.level);
+}
+
+// HOLES
+
+function chMakePortal(i, pos, n, u, box) {
+    let r = new THREE.Vector3().crossVectors(u, n);
+    let mat = new THREE.Matrix4().makeBasis(r, u, n).setPosition(pos);
+    let P = {
+        i: i, pos: pos, n: n, u: u, r: r, box: box, mat: mat, inv: mat.clone().invert(),
+        p: pos.toArray(), na: n.toArray(), ua: u.toArray(), ra: r.toArray()
+    };
+    // Everything solid in the space behind the hole stops being solid while you're lined up with it.
+    let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    [-1, 1].forEach(function (sx) {
+        [-1, 1].forEach(function (sy) {
+            [0, -CH_DEEP].forEach(function (dz) {
+                for (let a = 0; a < 3; a++) {
+                    let v = P.p[a] + P.ra[a] * sx * CH_PW * 0.98 + P.ua[a] * sy * CH_PH * 0.98 + P.na[a] * dz;
+                    lo[a] = Math.min(lo[a], v);
+                    hi[a] = Math.max(hi[a], v);
+                }
+            });
+        });
+    });
+    P.ignore = CH.solids.filter(function (b) {
+        for (let a = 0; a < 3; a++) {
+            if (hi[a] <= b.min[a] + 1e-4 || lo[a] >= b.max[a] - 1e-4) {
+                return false;
+            }
+        }
+        return true;
+    });
+    if (box && P.ignore.indexOf(box) === -1) {
+        P.ignore.push(box);
+    }
+    return P;
+}
+
+function chSetPortal(i, P) {
+    CH.portals[i] = P;
+    let pv = CH.pv[i], q = new THREE.Quaternion().setFromRotationMatrix(P.mat);
+    pv.disc.position.copy(P.pos).addScaledVector(P.n, 0.01);
+    pv.ring.position.copy(P.pos).addScaledVector(P.n, 0.016);
+    pv.disc.quaternion.copy(q);
+    pv.ring.quaternion.copy(q);
+    pv.disc.scale.set(CH_PW, CH_PH, 1);
+    pv.ring.scale.set(CH_PW, CH_PH, 1);
+    pv.disc.visible = pv.ring.visible = true;
+    let both = !!(CH.portals[0] && CH.portals[1]);
+    for (let k = 0; k < 2; k++) {
+        CH.pv[k].mat.uniforms.open.value = both ? 1 : 0;
+        if (both) {
+            let A = CH.portals[k], B = CH.portals[1 - k];
+            CH.xform[k] = new THREE.Matrix4().multiplyMatrices(B.mat, CH.R180).multiply(A.inv);
+            CH.xrot[k] = new THREE.Matrix3().setFromMatrix4(CH.xform[k]);
+        }
+    }
+    chCrosshair();
+}
+
+function chCrosshair() {
+    for (let i = 0; i < 2; i++) {
+        let el = CH.wrap.querySelector("#ch_x" + i);
+        el.setAttribute("stroke", CH_CSS[i]);
+        el.setAttribute("opacity", CH.portals[i] ? "1" : "0.3");
+    }
+}
+
+// Fit a hole onto the face that was hit: slide it inside the face and out from under anything
+// in front of it. Returns null if there's no room.
+function chPlace(i, point, n, box) {
+    let na = Math.abs(n.x) > 0.5 ? 0 : Math.abs(n.y) > 0.5 ? 1 : 2;
+    let u;
+    if (na !== 1) {
+        u = new THREE.Vector3(0, 1, 0);
+    } else {
+        let fx = -Math.sin(CH.yaw), fz = -Math.cos(CH.yaw);
+        u = Math.abs(fx) > Math.abs(fz) ? new THREE.Vector3(Math.sign(fx), 0, 0) : new THREE.Vector3(0, 0, Math.sign(fz));
+    }
+    let r = new THREE.Vector3().crossVectors(u, n);
+    let ra = r.toArray(), ua = u.toArray(), nv = n.toArray();
+    let c = point.toArray();
+    c[na] = nv[na] > 0 ? box.max[na] : box.min[na];
+    let ok = false;
+    for (let iter = 0; iter < 8 && !ok; iter++) {
+        for (let a = 0; a < 3; a++) {
+            if (a === na) {
+                continue;
+            }
+            let e = Math.abs(ra[a]) * CH_PW + Math.abs(ua[a]) * CH_PH;
+            let lo = box.min[a] + e, hi = box.max[a] - e;
+            if (lo > hi + 1e-6) {
+                return null;
+            }
+            c[a] = Math.min(hi, Math.max(lo, c[a]));
+        }
+        ok = true;
+        outer:
+        for (let sx = -1; sx <= 1; sx++) {
+            for (let sy = -1; sy <= 1; sy++) {
+                let pt = [0, 1, 2].map(function (a) { return c[a] + ra[a] * sx * CH_PW + ua[a] * sy * CH_PH + nv[a] * 0.05; });
+                for (let k = 0; k < CH.solids.length; k++) {
+                    let b = CH.solids[k];
+                    if (b === box || !chInside(pt, b)) {
+                        continue;
+                    }
+                    let best = null;
+                    for (let a = 0; a < 3; a++) {
+                        if (a === na) {
+                            continue;
+                        }
+                        let up = b.max[a] - pt[a] + 0.01, dn = b.min[a] - pt[a] - 0.01;
+                        if (best === null || Math.abs(up) < Math.abs(best[1])) {
+                            best = [a, up];
+                        }
+                        if (Math.abs(dn) < Math.abs(best[1])) {
+                            best = [a, dn];
+                        }
+                    }
+                    c[best[0]] += best[1];
+                    ok = false;
+                    break outer;
+                }
+            }
+        }
+    }
+    if (!ok) {
+        return null;
+    }
+    let O = CH.portals[1 - i];
+    if (O && O.n.dot(n) > 0.99) {
+        let dx = [c[0] - O.p[0], c[1] - O.p[1], c[2] - O.p[2]];
+        let dn = dx[0] * nv[0] + dx[1] * nv[1] + dx[2] * nv[2];
+        if (Math.abs(dn) < 0.02) {
+            let ex = Math.abs(dx[0] * ra[0] + dx[1] * ra[1] + dx[2] * ra[2]);
+            let ey = Math.abs(dx[0] * ua[0] + dx[1] * ua[1] + dx[2] * ua[2]);
+            let same = Math.abs(O.u.dot(u)) > 0.99;
+            if (same ? (ex < 2 * CH_PW && ey < 2 * CH_PH) : (ex < CH_PW + CH_PH && ey < CH_PW + CH_PH)) {
+                return null;
+            }
+        }
+    }
+    return chMakePortal(i, new THREE.Vector3().fromArray(c), n, u, box);
+}
+
+function chShoot(i) {
+    let L = CH.L;
+    if (L.gun === 0) {
+        chSfx("fizzle");
+        chHint("nogun", "You don't have a gun yet. Walk into the hole. Walking. You've done it before.");
+        return;
+    }
+    if (L.gun === 1 && i === 1) {
+        chSfx("fizzle");
+        chHint("onegun", "Your gun only makes teal holes for now. The pink one's already up there.");
+        return;
+    }
+    CH.gunKick = 1;
+    CH.gunTip.material.color.setHex(CH_COLORS[i]);
+    // Aim from where you're looking now, not where you were looking last frame.
+    CH.camera.position.fromArray(CH.player.p);
+    CH.camera.rotation.set(CH.pitch, CH.yaw, 0);
+    CH.camera.updateMatrixWorld();
+    CH.ray.setFromCamera(CH.center, CH.camera);
+    let targets = CH.shootables.filter(function (m) { return !(CH.crate && CH.crate.held && m === CH.crate.mesh); });
+    let h = CH.ray.intersectObjects(targets, false)[0];
+    let s = h && h.object.userData.solid;
+    if (!s || s.kind !== "p") {
+        chSfx("fizzle");
+        if (s && s.kind === "m") {
+            chHint("metal", "That surface doesn't take holes. Pale honeycomb only. Try to keep up.");
+        }
+        return;
+    }
+    let P = chPlace(i, h.point, h.face.normal.clone().round(), s);
+    if (!P) {
+        chSfx("fizzle");
+        chHint("fit", "There's no room for a hole there. Holes are bigger than they look. So are you.");
+        return;
+    }
+    chSetPortal(i, P);
+    chSfx("shoot" + i);
+}
+
+// PHYSICS. Everything is an axis-aligned box moving through axis-aligned boxes.
+
+function chDot3(a, o, n) {
+    return (a[0] - o[0]) * n[0] + (a[1] - o[1]) * n[1] + (a[2] - o[2]) * n[2];
+}
+
+function chOverlap(e, p, b) {
+    for (let a = 0; a < 3; a++) {
+        if (p[a] + e.lo[a] >= b.max[a] - 1e-6 || p[a] + e.hi[a] <= b.min[a] + 1e-6) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function chInside(pt, b) {
+    for (let a = 0; a < 3; a++) {
+        if (pt[a] <= b.min[a] + 1e-4 || pt[a] >= b.max[a] - 1e-4) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Walls behind a hole don't count while you're lined up with the hole.
+function chIgnored(e, b) {
+    if (!CH.portals[0] || !CH.portals[1]) {
+        return false;
+    }
+    for (let i = 0; i < 2; i++) {
+        let P = CH.portals[i];
+        if (P.ignore.indexOf(b) === -1) {
+            continue;
+        }
+        let d = chDot3(e.p, P.p, P.na);
+        if (d < -CH_DEEP || d > CH_DEEP) {
+            continue;
+        }
+        let lx = chDot3(e.p, P.p, P.ra) / CH_PW, ly = chDot3(e.p, P.p, P.ua) / CH_PH;
+        if (lx * lx + ly * ly < 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Push something that ended up inside a box out the shortest way.
+function chPushOut(e, b) {
+    let best = Infinity, ba = 0, bs = 0;
+    for (let a = 0; a < 3; a++) {
+        let up = b.max[a] - (e.p[a] + e.lo[a]);
+        let dn = (e.p[a] + e.hi[a]) - b.min[a];
+        if (up < best) {
+            best = up; ba = a; bs = 1;
+        }
+        if (dn < best) {
+            best = dn; ba = a; bs = -1;
+        }
+    }
+    e.p[ba] += bs * (best + 1e-4);
+    if (bs * e.v[ba] < 0) {
+        e.v[ba] = 0;
+    }
+    if (ba === 1 && bs > 0) {
+        e.grounded = true;
+    }
+}
+
+function chMove(e, dt, solids, usePortals) {
+    let speed = Math.hypot(e.v[0], e.v[1], e.v[2]);
+    let steps = Math.min(40, Math.max(1, Math.ceil(speed * dt / 0.12)));
+    let h = dt / steps;
+    e.grounded = false;
+    for (let s = 0; s < steps; s++) {
+        let prev = e.p.slice();
+        for (let a = 0; a < 3; a++) {
+            let delta = e.v[a] * h;
+            if (!delta) {
+                continue;
+            }
+            let before = e.p.slice();
+            e.p[a] += delta;
+            for (let k = 0; k < solids.length; k++) {
+                let b = solids[k];
+                if (b.open || !chOverlap(e, e.p, b) || chIgnored(e, b)) {
+                    continue;
+                }
+                if (!chOverlap(e, before, b)) {
+                    if (delta > 0) {
+                        e.p[a] = b.min[a] - e.hi[a] - 1e-4;
+                    } else {
+                        e.p[a] = b.max[a] - e.lo[a] + 1e-4;
+                        if (a === 1) {
+                            e.grounded = true;
+                        }
+                    }
+                    e.v[a] = 0;
+                } else {
+                    chPushOut(e, b);
+                }
+            }
+        }
+        if (usePortals) {
+            chCrossPortal(e, prev);
+        }
+    }
+}
+
+function chCrossPortal(e, prev) {
+    if (!CH.portals[0] || !CH.portals[1]) {
+        return false;
+    }
+    for (let i = 0; i < 2; i++) {
+        let P = CH.portals[i];
+        let d0 = chDot3(prev, P.p, P.na) - CH_SKIN, d1 = chDot3(e.p, P.p, P.na) - CH_SKIN;
+        if (d0 < 0 || d1 >= 0) {
+            continue;
+        }
+        let t = d0 / (d0 - d1);
+        let hit = [0, 1, 2].map(function (a) { return prev[a] + (e.p[a] - prev[a]) * t; });
+        let lx = chDot3(hit, P.p, P.ra) / CH_PW, ly = chDot3(hit, P.p, P.ua) / CH_PH;
+        if (lx * lx + ly * ly >= 1) {
+            continue;
+        }
+        chTeleport(e, i);
+        return true;
+    }
+    return false;
+}
+
+// In one hole, out the other: position, velocity and view all go through the same transform.
+function chTeleport(e, i) {
+    let Q = CH.portals[1 - i], R = CH.xrot[i];
+    let pos = new THREE.Vector3().fromArray(e.p).applyMatrix4(CH.xform[i]).addScaledVector(Q.n, 2 * CH_SKIN + 0.01);
+    let vel = new THREE.Vector3().fromArray(e.v).applyMatrix3(R);
+    let vn = vel.dot(Q.n);
+    if (vn < 2) {
+        vel.addScaledVector(Q.n, 2 - vn);
+    }
+    e.p = pos.toArray();
+    e.v = vel.toArray();
+    e.grounded = false;
+    // Out of a ceiling, or slowly out of a floor: put the whole body on the right side at once.
+    if (Q.na[1] < -0.5 || (Q.na[1] > 0.5 && vel.dot(Q.n) < 7.5)) {
+        let minD = Infinity;
+        for (let c = 0; c < 8; c++) {
+            let pt = [
+                e.p[0] + (c & 1 ? e.hi[0] : e.lo[0]),
+                e.p[1] + (c & 2 ? e.hi[1] : e.lo[1]),
+                e.p[2] + (c & 4 ? e.hi[2] : e.lo[2])
+            ];
+            minD = Math.min(minD, chDot3(pt, Q.p, Q.na));
+        }
+        if (minD < 0.02) {
+            for (let a = 0; a < 3; a++) {
+                e.p[a] += Q.na[a] * (0.02 - minD);
+            }
+        }
+    }
+    if (e.isPlayer) {
+        let f = new THREE.Vector3().fromArray(chForward()).applyMatrix3(R);
+        CH.pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, f.y)))));
+        CH.yaw = Math.atan2(-f.x, -f.z);
+        chSfx("whoosh");
+        let c = CH.crate;
+        if (c && c.held) {
+            c.p = chHoldPoint();
+            c.v = e.v.slice();
+        }
+    }
+}
+
+function chForward() {
+    let cp = Math.cos(CH.pitch);
+    return [-Math.sin(CH.yaw) * cp, Math.sin(CH.pitch), -Math.cos(CH.yaw) * cp];
+}
+
+function chHoldPoint() {
+    let f = chForward(), e = CH.player.p;
+    return [e[0] + f[0] * 1.5, Math.max(e[1] + f[1] * 1.5 - 0.3, e[1] - 1.2), e[2] + f[2] * 1.5];
+}
+
+function chCrateBox() {
+    let c = CH.crate;
+    return { min: [c.p[0] - 0.35, c.p[1] - 0.35, c.p[2] - 0.35], max: [c.p[0] + 0.35, c.p[1] + 0.35, c.p[2] + 0.35], kind: "crate" };
+}
+
+function chInGoo(p, y) {
+    for (let k = 0; k < CH.goo.length; k++) {
+        let q = CH.goo[k];
+        if (p[0] > q[0] && p[0] < q[2] && p[2] > q[1] && p[2] < q[3] && y < q[4]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function chUpdate(dt) {
+    let P = CH.player, k = CH.keys;
+    let fx = -Math.sin(CH.yaw), fz = -Math.cos(CH.yaw), rx = Math.cos(CH.yaw), rz = -Math.sin(CH.yaw);
+    let mf = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+    let ms = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    let wx = fx * mf + rx * ms, wz = fz * mf + rz * ms, wl = Math.hypot(wx, wz);
+    if (wl > 0) {
+        wx = wx / wl * CH_SPEED;
+        wz = wz / wl * CH_SPEED;
+    }
+    if (P.grounded) {
+        P.v[0] = wx;
+        P.v[2] = wz;
+        if (k.Space) {
+            P.v[1] = CH_JUMP;
+        }
+    } else if (wl > 0) {
+        // A little air control, but it can't add to a fling, only steer it.
+        let before = Math.hypot(P.v[0], P.v[2]);
+        P.v[0] += wx * 3 * dt;
+        P.v[2] += wz * 3 * dt;
+        let after = Math.hypot(P.v[0], P.v[2]), cap = Math.max(before, CH_SPEED);
+        if (after > cap) {
+            P.v[0] *= cap / after;
+            P.v[2] *= cap / after;
+        }
+    }
+    P.v[1] = Math.max(P.v[1] - CH_GRAV * dt, -CH_MAXV);
+    let solids = CH.crate && !CH.crate.held ? CH.solids.concat([chCrateBox()]) : CH.solids;
+    chMove(P, dt, solids, true);
+
+    let c = CH.crate;
+    if (c) {
+        if (c.held) {
+            let t = chHoldPoint();
+            for (let a = 0; a < 3; a++) {
+                c.v[a] = Math.max(-25, Math.min(25, (t[a] - c.p[a]) / dt));
+            }
+            chMove(c, dt, CH.solids, false);
+            if (Math.hypot(t[0] - c.p[0], t[1] - c.p[1], t[2] - c.p[2]) > 2.2) {
+                c.held = false;
+            }
+        } else {
+            c.v[1] = Math.max(c.v[1] - CH_GRAV * dt, -CH_MAXV);
+            if (c.grounded) {
+                let f = Math.exp(-10 * dt);
+                c.v[0] *= f;
+                c.v[2] *= f;
+            }
+            chMove(c, dt, CH.solids, true);
+        }
+        if (chInGoo(c.p, c.p[1] - 0.2) || c.p[1] < -40) {
+            c.held = false;
+            c.p = c.start.slice();
+            c.v = [0, 0, 0];
+            chHint("cratelost", "You lost the crate. I've printed another one. I'm adding it to your bill.");
+        }
+    }
+
+    let b = CH.button;
+    if (b) {
+        let pressed = chOnButton(P.p, CH_EYE) || (c && !c.held && chOnButton(c.p, 0.35));
+        if (pressed !== b.pressed) {
+            b.pressed = pressed;
+            b.mat.color.setHex(pressed ? 0x49ff8a : 0xd2402f);
+            chSfx(pressed ? "button" : "unbutton");
+        }
+    }
+
+    if (chInGoo(P.p, P.p[1] - CH_EYE) || P.p[1] < -40) {
+        chDie();
+        return;
+    }
+    if (chOverlap(P, P.p, CH.exit)) {
+        chComplete();
+    }
+}
+
+function chOnButton(p, below) {
+    let b = CH.button.p, dx = p[0] - b[0], dz = p[2] - b[2];
+    if (dx * dx + dz * dz > 0.64) {
+        return false;
+    }
+    let bottom = p[1] - below;
+    return bottom > b[1] - 0.05 && bottom < b[1] + 0.4;
+}
+
+function chUse() {
+    let c = CH.crate;
+    if (!c) {
+        return;
+    }
+    if (c.held) {
+        c.held = false;
+        let f = chForward(), v = CH.player.v;
+        c.v = [v[0] * 0.5 + f[0], v[1] * 0.5 + f[1], v[2] * 0.5 + f[2]];
+        chSfx("drop");
+        return;
+    }
+    let o = CH.player.p, d = chForward(), tmin = 0, tmax = 2.8;
+    for (let a = 0; a < 3; a++) {
+        let lo = c.p[a] - 0.45, hi = c.p[a] + 0.45;
+        if (Math.abs(d[a]) < 1e-6) {
+            if (o[a] < lo || o[a] > hi) {
+                return;
+            }
+            continue;
+        }
+        let t1 = (lo - o[a]) / d[a], t2 = (hi - o[a]) / d[a];
+        tmin = Math.max(tmin, Math.min(t1, t2));
+        tmax = Math.min(tmax, Math.max(t1, t2));
+        if (tmin > tmax) {
+            return;
+        }
+    }
+    c.held = true;
+    chSfx("grab");
+}
+
+function chDie() {
+    chSfx("die");
+    let fl = CH.wrap.querySelector("#ch_flash");
+    fl.style.transition = "none";
+    fl.style.opacity = "0.7";
+    setTimeout(function () {
+        fl.style.transition = "";
+        fl.style.opacity = "0";
+    }, 30);
+    chSay([chPick(CH_LINES.die)]);
+    let c = CH.crate;
+    if (c && c.held) {
+        c.held = false;
+        c.p = c.start.slice();
+        c.v = [0, 0, 0];
+    }
+    chSpawn();
+}
+
+function chComplete() {
+    if (CH.done) {
+        return;
+    }
+    CH.done = true;
+    let i = CH.level, count = chLevels().length;
+    if ((memLoad().chamberBest || 0) < i + 1) {
+        memSet({ chamberBest: i + 1 });
+    }
+    chSfx("done");
+    chSay([chPick(CH_LINES.done)]);
+    CH.timers.push(setTimeout(function () {
+        if (CH) {
+            CH.wrap.querySelector("#ch_fade").style.opacity = "1";
+        }
+    }, 1500));
+    CH.timers.push(setTimeout(function () {
+        if (!CH) {
+            return;
+        }
+        if (i + 1 < count) {
+            chLoadLevel(i + 1);
+            CH.wrap.querySelector("#ch_fade").style.opacity = "0";
+        } else {
+            chFinish();
+        }
+    }, 2300));
+}
+
+// RENDERING. Each visible hole first gets the view from behind the other hole, clipped to
+// what's in front of it. Then the room is drawn with those views painted into the holes.
+
+function chRenderPortal(i) {
+    let cam = CH.camera, r = CH.renderer;
+    let P = CH.portals[i], Q = CH.portals[1 - i], pv = CH.pv[i], qv = CH.pv[1 - i];
+    if (chDot3(cam.position.toArray(), P.p, P.na) < 0) {
+        return;
+    }
+    CH.sphere.center.copy(P.pos);
+    if (!CH.frustum.intersectsSphere(CH.sphere)) {
+        return;
+    }
+    let vc = CH.vcam;
+    CH.tmpM.multiplyMatrices(CH.xform[i], cam.matrixWorld);
+    CH.tmpM.decompose(vc.position, vc.quaternion, vc.scale);
+    vc.updateMatrixWorld();
+    vc.projectionMatrix.copy(cam.projectionMatrix);
+    vc.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+    CH.clip.setFromNormalAndCoplanarPoint(Q.n, Q.pos);
+    CH.clip.constant -= 0.01;
+    r.clippingPlanes = CH.clipList;
+    qv.disc.visible = false;
+    pv.disc.material = pv.flat;
+    r.setRenderTarget(pv.rt);
+    r.clear();
+    r.render(CH.scene, vc);
+    qv.disc.visible = true;
+    pv.disc.material = pv.mat;
+}
+
+function chRender() {
+    let cam = CH.camera, r = CH.renderer;
+    cam.position.fromArray(CH.player.p);
+    cam.rotation.set(CH.pitch, CH.yaw, 0);
+    cam.updateMatrixWorld();
+    if (CH.portals[0] && CH.portals[1]) {
+        CH.projView.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+        CH.frustum.setFromProjectionMatrix(CH.projView);
+        CH.body.visible = true;
+        chRenderPortal(0);
+        chRenderPortal(1);
+        CH.body.visible = false;
+        r.clippingPlanes = CH.noClip;
+    }
+    r.setRenderTarget(null);
+    r.render(CH.scene, cam);
+    if (CH.L.gun > 0) {
+        r.autoClear = false;
+        r.clearDepth();
+        r.render(CH.gunScene, CH.gunCam);
+        r.autoClear = true;
+    }
+}
+
+function chVisuals(dt) {
+    CH.pv.forEach(function (pv) { pv.mat.uniforms.time.value = CH.time; });
+    CH.tex.goo.offset.set(CH.time * 0.02, CH.time * 0.013);
+    let d = CH.door;
+    if (d) {
+        let target = CH.button && CH.button.pressed ? 1 : 0;
+        d.amt += Math.sign(target - d.amt) * Math.min(Math.abs(target - d.amt), dt * 2.5);
+        d.mesh.position.y = d.baseY + d.amt * 2.55;
+        d.open = d.amt > 0.85;
+    }
+    if (CH.button) {
+        CH.button.top.position.y = CH.button.p[1] + (CH.button.pressed ? 0.08 : 0.14);
+    }
+    let P = CH.player;
+    CH.gunKick = Math.max(0, CH.gunKick - dt * 5);
+    if (P.grounded && Math.hypot(P.v[0], P.v[2]) > 0.5) {
+        CH.bob += dt * 9;
+    }
+    CH.gun.position.set(0.22 + Math.sin(CH.bob) * 0.008, -0.2 + Math.abs(Math.cos(CH.bob)) * 0.008, -0.62 + CH.gunKick * 0.07);
+    CH.body.position.fromArray(P.p);
+    CH.body.rotation.y = CH.yaw;
+    if (CH.crate) {
+        CH.crate.mesh.position.fromArray(CH.crate.p);
+    }
+}
+
+function chFrame() {
+    if (!CH) {
+        return;
+    }
+    CH.raf = requestAnimationFrame(chFrame);
+    let now = performance.now() / 1000;
+    let dt = Math.min(1 / 30, Math.max(0, now - CH.last));
+    CH.last = now;
+    CH.time += dt;
+    if (CH.locked && !CH.done) {
+        chUpdate(dt);
+    }
+    chVisuals(dt);
+    chRender();
+}
+
+function chResize() {
+    if (!CH) {
+        return;
+    }
+    let w = window.innerWidth, h = window.innerHeight;
+    CH.renderer.setSize(w, h, false);
+    CH.camera.aspect = CH.gunCam.aspect = w / h;
+    CH.camera.updateProjectionMatrix();
+    CH.gunCam.updateProjectionMatrix();
+    let s = CH.renderer.getDrawingBufferSize(new THREE.Vector2());
+    CH.pv.forEach(function (pv) {
+        pv.rt.setSize(s.x, s.y);
+        pv.mat.uniforms.res.value.copy(s);
+    });
+}
+
+// HUD AND INPUT
+
+function chPad(n) {
+    return n < 10 ? "0" + n : String(n);
+}
+
+function chPick(a) {
+    return a[Math.floor(Math.random() * a.length)];
+}
+
+function chSub(text) {
+    let el = CH.wrap.querySelector("#ch_sub");
+    el.textContent = text;
+    el.style.display = text ? "block" : "none";
+}
+
+function chSay(lines) {
+    CH.sayTimers.forEach(clearTimeout);
+    CH.sayTimers = [];
+    let t = 0;
+    lines.forEach(function (l) {
+        CH.sayTimers.push(setTimeout(function () { if (CH) { chSub(l); } }, t));
+        t += 1400 + l.length * 45;
+    });
+    CH.sayTimers.push(setTimeout(function () { if (CH) { chSub(""); } }, t));
+}
+
+function chHint(key, text) {
+    if (CH.said[key]) {
+        return;
+    }
+    CH.said[key] = true;
+    chSay([text]);
+}
+
+function chOverlay(mode) {
+    let o = CH.wrap.querySelector("#ch_overlay");
+    if (!mode) {
+        o.style.display = "none";
+        return;
+    }
+    let L = CH.L;
+    let hole = function (i, name) { return "<span style='color:" + CH_CSS[i] + "'>" + name + "</span>"; };
+    let gun = L.gun === 2 ? "Left click: " + hole(0, "teal hole") + " &nbsp;·&nbsp; Right click: " + hole(1, "pink hole") :
+        L.gun === 1 ? "Left click: " + hole(0, "teal hole") : "No gun yet. Walk.";
+    o.innerHTML = "<div class='ch_box'><h2>" +
+        (mode === "pause" ? "PAUSED" : "CHAMBER " + chPad(CH.level + 1) + " · " + L.name.toUpperCase()) + "</h2>" +
+        "<div class='ch_go'>" + (mode === "pause" ? "Click to resume" : "Click to enter") + "</div>" +
+        "<div class='ch_keys'>Mouse: look &nbsp;·&nbsp; WASD or arrows: move &nbsp;·&nbsp; Space: jump<br>" + gun + "<br>" +
+        "E: pick up or drop &nbsp;·&nbsp; R: restart the chamber<br>" +
+        "Esc: pause &nbsp;·&nbsp; Q while paused: back to the console</div></div>";
+    o.style.display = "flex";
+}
+
+function chLockChange() {
+    if (!CH) {
+        return;
+    }
+    CH.locked = document.pointerLockElement === CH.canvas;
+    CH.keys = {};
+    CH.last = performance.now() / 1000;
+    chOverlay(CH.locked ? null : "pause");
+    if (CH.locked && CH.pending) {
+        chSay(CH.pending);
+        CH.pending = null;
+    }
+}
+
+function chLockError() {
+    if (CH) {
+        chSub("Your browser won't lend me your mouse. Click again. Firmly.");
+    }
+}
+
+function chKeyDown(e) {
+    if (!CH) {
+        return;
+    }
+    let code = e.code;
+    if (CH.locked) {
+        CH.keys[code] = true;
+        if (/^(Space|Arrow|Key[WASDER])/.test(code)) {
+            e.preventDefault();
+        }
+        if (e.repeat || CH.done) {
+            return;
+        }
+        if (code === "KeyE") {
+            chUse();
+        } else if (code === "KeyR") {
+            chRestart();
+        }
+    } else if (code === "KeyQ") {
+        e.preventDefault();
+        chQuit();
+    } else if (code === "KeyR" && !CH.done) {
+        e.preventDefault();
+        chRestart();
+    }
+}
+
+function chKeyUp(e) {
+    if (CH) {
+        delete CH.keys[e.code];
+    }
+}
+
+function chMouseMove(e) {
+    if (!CH || !CH.locked) {
+        return;
+    }
+    CH.yaw -= e.movementX * 0.0022;
+    CH.pitch = Math.max(-1.55, Math.min(1.55, CH.pitch - e.movementY * 0.0022));
+}
+
+function chMouseDown(e) {
+    if (!CH || !CH.locked || CH.done) {
+        return;
+    }
+    e.preventDefault();
+    if (e.button === 0) {
+        chShoot(0);
+    } else if (e.button === 2) {
+        chShoot(1);
+    }
+}
+
+function chContextMenu(e) {
+    if (CH) {
+        e.preventDefault();
+    }
+}
+
+function chSfx(name) {
+    let c = sfxCtx();
+    if (!c) {
+        return;
+    }
+    let t = c.currentTime + 0.01;
+    switch (name) {
+        case "shoot0":
+            sfxTone(1200, t, 0.16, "sawtooth", 0.08, 300);
+            sfxNoise(t, 0.1, 0.05, 2500, "highpass");
+            break;
+        case "shoot1":
+            sfxTone(900, t, 0.16, "sawtooth", 0.08, 220);
+            sfxNoise(t, 0.1, 0.05, 2500, "highpass");
+            break;
+        case "fizzle":
+            sfxTone(180, t, 0.12, "square", 0.06, 90);
+            break;
+        case "whoosh":
+            sfxNoise(t, 0.3, 0.14, 700, "bandpass");
+            sfxTone(300, t, 0.25, "sine", 0.06, 900);
+            break;
+        case "grab":
+            sfxTone(520, t, 0.07, "triangle", 0.1, 780);
+            break;
+        case "drop":
+            sfxTone(400, t, 0.08, "triangle", 0.08, 260);
+            break;
+        case "button":
+            sfxTone(330, t, 0.07, "square", 0.07);
+            sfxTone(495, t + 0.08, 0.1, "square", 0.07);
+            break;
+        case "unbutton":
+            sfxTone(495, t, 0.07, "square", 0.06);
+            sfxTone(330, t + 0.08, 0.1, "square", 0.06);
+            break;
+        case "die":
+            sfxNoise(t, 0.5, 0.2, 500);
+            sfxTone(220, t, 0.5, "sawtooth", 0.08, 50);
+            break;
+        case "done":
+            [523, 659, 784, 1047].forEach(function (f, k) { sfxTone(f, t + k * 0.09, 0.18, "triangle", 0.1); });
+            break;
+    }
+}
 
 // SOUND. Everything is synthesized with Web Audio, so there are no files to load.
 // All sounds run through one master gain, so sfxStop() can cut them off instantly.
@@ -1546,7 +3182,8 @@ var ACHIEVEMENTS = [
     ["incinerated", "Faithful Companion", "Incinerated your Companion Cube. Quickly."],
     ["keptcube", "Cube Keeper", "Refused to incinerate your cube. Three times."],
     ["inbox", "Inbox Zero", "Read every message in your inbox."],
-    ["numbers", "Winner Gets the Cake. The Cake Is a Lie.", ""]
+    ["numbers", "Winner Gets the Cake. The Cake Is a Lie.", ""],
+    ["chambers", "Through and Through", "Finished every test chamber."]
 ];
 
 function memLoad() {
@@ -1608,6 +3245,7 @@ var MEM_PROGRAMS = {
     mail: "mail",
     read: "mail",
     poem: "4 8 15 16 23 42",
+    chamber: "the test chambers",
     achievements: "achievements",
     credits: "credits"
 };
@@ -1740,7 +3378,8 @@ var ACHIEVEMENT_HOWTO = {
     incinerated: "Type 'cube', give your cube a name, then come back to it with 'cube' again. When I tell you to incinerate it, type 'incinerate'. Naming things makes this so much easier. For me.",
     keptcube: "Name your cube and come back to it. When I tell you to incinerate it, type 'refuse'. I ask once per visit. Refuse 3 times and I'll give up. I never give up.",
     inbox: "Type 'mail', then 'read N' until nothing is unread. New mail keeps arriving as you visit and do things. Keep up.",
-    numbers: "That one you work out yourself. It's the whole point. Some error codes are worth more than others."
+    numbers: "That one you work out yourself. It's the whole point. Some error codes are worth more than others.",
+    chambers: "Type 'chamber' and finish all 5 test chambers. Holes go on pale honeycomb walls only. In the last one, fall from somewhere high."
 };
 
 function achievementNorm(x) {
@@ -4259,7 +5898,8 @@ function readybeginegg() {
         "cdup",
         "pwd",
         "type",
-        "del"
+        "del",
+        "chamber"
     ]
 
     window.shortcuts = {
@@ -4296,6 +5936,8 @@ function readybeginegg() {
         "rm": "del",
         "DEL": "del",
         "Continue": "CONTINUE",
+        "chamber.exe": "chamber",
+        "chambers": "chamber",
     }
 
     window.consolerunning = false;
