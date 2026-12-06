@@ -318,7 +318,7 @@ function help(argv) {
             break;
         case "chamber":
             println("'chamber' starts the next test chamber you haven't finished. 'chamber N' replays chamber N, if you've earned it.");
-            println("Left click makes a teal hole, right click a pink one, on pale honeycomb walls only. Walk into one, come out of the other. Whatever speed you go in with, you come out with.");
+            println("Left click makes a blue hole, right click an orange one, on pale honeycomb walls only. Walk into one, come out of the other. Whatever speed you go in with, you come out with.");
             println("E picks up the crate. R restarts the chamber. Esc pauses. Q while paused brings you back to me. Finish all 13 and I might even notice.");
             break;
         case "achievements":
@@ -421,8 +421,8 @@ function galagagame() {
 
 var CH = null;
 var CH_THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
-var CH_COLORS = [0x22d3c5, 0xff3d9a];
-var CH_CSS = ["#22d3c5", "#ff3d9a"];
+var CH_COLORS = [0x2a8cff, 0xff8a1c];
+var CH_CSS = ["#2a8cff", "#ff8a1c"];
 var CH_PW = 0.6, CH_PH = 1.0;                  // a hole's half-width and half-height, in metres
 var CH_EYE = 1.6, CH_HEAD = 0.15, CH_RAD = 0.3; // the player's box, measured from the eye
 var CH_GRAV = 15, CH_JUMP = 5.6, CH_SPEED = 5, CH_MAXV = 34;
@@ -466,8 +466,8 @@ var CH_STYLE = [
     "#ch_white{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;pointer-events:none;background:#fff}",
     "#ch_credits{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;cursor:pointer;background:linear-gradient(rgba(2,1,6,.88),rgba(2,1,6,.35) 30%,rgba(2,1,6,.35) 70%,rgba(2,1,6,.88));animation:ch_cr_in 2s ease-out}",
     "#ch_credits .ch_cr_roll{position:absolute;left:50%;top:100%;width:min(520px,88vw);transform:translateX(-50%);text-align:center;animation:ch_cr_roll 34s linear forwards;font-size:14px;line-height:1.9;color:#e8b04a}",
-    "#ch_credits h1{font-size:30px;letter-spacing:8px;font-weight:normal;margin:0;color:#f2c46a;text-shadow:0 0 18px rgba(34,211,197,.6),0 0 30px rgba(255,61,154,.4)}",
-    "#ch_credits h2{font-size:13px;letter-spacing:5px;font-weight:normal;margin:46px 0 12px;color:#22d3c5}",
+    "#ch_credits h1{font-size:30px;letter-spacing:8px;font-weight:normal;margin:0;color:#f2c46a;text-shadow:0 0 18px rgba(42,140,255,.6),0 0 30px rgba(255,138,28,.4)}",
+    "#ch_credits h2{font-size:13px;letter-spacing:5px;font-weight:normal;margin:46px 0 12px;color:#2a8cff}",
     "#ch_credits .ch_cr_sub{color:#b78116;margin-top:8px}",
     "#ch_credits .ch_cr_row{display:flex;justify-content:space-between;gap:20px;border-bottom:1px dotted rgba(232,176,74,.25)}",
     "#ch_credits .ch_cr_row span:last-child{color:#f4ead2}",
@@ -595,8 +595,8 @@ function chLevels() {
         ],
         lines: [
             "Welcome to the test chambers. I built them myself, out of spite and spare floor.",
-            "There's a wall in your way. There's also a hole in it. Walk into the teal one.",
-            "You'll come out of the pink one. Don't ask me how. Ask me why. Actually, don't."
+            "There's a wall in your way. There's also a hole in it. Walk into the blue one.",
+            "You'll come out of the orange one. Don't ask me how. Ask me why. Actually, don't."
         ]
     }));
 
@@ -619,7 +619,7 @@ function chLevels() {
         name: "Freight", gun: 2, spawn: [-3, 0, -2.5], yaw: 0,
         crate: [5.25, 3.35, -6.5], button: [0, 0, -15],
         lines: [
-            "Two holes now. Left click makes teal. Right click makes pink.",
+            "Two holes now. Left click makes blue. Right click makes orange.",
             "The crate goes on the button. Press E to pick it up. That's the entire science."
         ]
     }));
@@ -1751,7 +1751,7 @@ function chShoot(i) {
     }
     if (L.gun === 1 && i === 1) {
         chSfx("fizzle");
-        chHint("onegun", "Your gun only makes teal holes for now. The pink one's already up there.");
+        chHint("onegun", "Your gun only makes blue holes for now. The orange one's already up there.");
         return;
     }
     CH.gunKick = 1;
@@ -1865,6 +1865,10 @@ function chMove(e, dt, solids, usePortals) {
             if (!delta) {
                 continue;
             }
+            // Hold first, so the collision checks below see the nudge as where this step started.
+            if (usePortals) {
+                chHoleHold(e);
+            }
             let before = e.p.slice();
             e.p[a] += delta;
             for (let k = 0; k < solids.length; k++) {
@@ -1889,6 +1893,50 @@ function chMove(e, dt, solids, usePortals) {
         }
         if (usePortals) {
             chCrossPortal(e, prev);
+        }
+    }
+}
+
+// Once part of you has gone into a hole, the hole keeps hold of you until you come out of the
+// other one. Without this, walking across a floor hole could carry you past its far edge before
+// your eye had dropped far enough to go through, and the floor would push you back up.
+function chHoleHold(e) {
+    if (!CH.portals[0] || !CH.portals[1]) {
+        return;
+    }
+    for (let i = 0; i < 2; i++) {
+        let P = CH.portals[i];
+        let d = chDot3(e.p, P.p, P.na);
+        // Only while going in: on the way out of the other hole you're behind it too, briefly.
+        let vn = e.v[0] * P.na[0] + e.v[1] * P.na[1] + e.v[2] * P.na[2];
+        if (d <= CH_SKIN || d > 2.5 || vn > 0.5) {
+            continue;
+        }
+        // How far the back of the body reaches behind the hole's surface.
+        let back = d;
+        for (let a = 0; a < 3; a++) {
+            back -= P.na[a] > 0 ? -e.lo[a] * P.na[a] : P.na[a] < 0 ? -e.hi[a] * P.na[a] : 0;
+        }
+        if (back > -0.01) {
+            continue;
+        }
+        let lx = chDot3(e.p, P.p, P.ra) / CH_PW, ly = chDot3(e.p, P.p, P.ua) / CH_PH;
+        let r = Math.sqrt(lx * lx + ly * ly), keep = 0.8;
+        if (r <= keep || r > 1.05) {
+            continue;
+        }
+        let k = keep / r, dx = (lx * k - lx) * CH_PW, dy = (ly * k - ly) * CH_PH;
+        let vOut = 0;
+        for (let a = 0; a < 3; a++) {
+            e.p[a] += P.ra[a] * dx + P.ua[a] * dy;
+            vOut += e.v[a] * (P.ra[a] * lx * CH_PW + P.ua[a] * ly * CH_PH);
+        }
+        // Stop moving towards the rim; keep everything else.
+        if (vOut > 0) {
+            let len2 = lx * lx * CH_PW * CH_PW + ly * ly * CH_PH * CH_PH;
+            for (let a = 0; a < 3; a++) {
+                e.v[a] -= vOut / len2 * (P.ra[a] * lx * CH_PW + P.ua[a] * ly * CH_PH);
+            }
         }
     }
 }
@@ -1927,6 +1975,26 @@ function chTeleport(e, i) {
     e.p = pos.toArray();
     e.v = vel.toArray();
     e.grounded = false;
+    // Out of a wall low down: if your feet came out inside the floor, stand you on top of it,
+    // instead of letting the floor shove you back through the wall.
+    if (Math.abs(Q.na[1]) < 0.5) {
+        for (let pass = 0; pass < 3; pass++) {
+            let lift = 0;
+            CH.solids.forEach(function (b) {
+                if (b.open || Q.ignore.indexOf(b) !== -1 || !chOverlap(e, e.p, b)) {
+                    return;
+                }
+                let up = b.max[1] - (e.p[1] + e.lo[1]);
+                if (up > 0 && up < 1.8) {
+                    lift = Math.max(lift, up + 1e-3);
+                }
+            });
+            if (!lift) {
+                break;
+            }
+            e.p[1] += lift;
+        }
+    }
     // Out of a ceiling, or slowly out of a floor: put the whole body on the right side at once.
     if (Q.na[1] < -0.5 || (Q.na[1] > 0.5 && vel.dot(Q.n) < 7.5)) {
         let minD = Infinity;
@@ -1949,6 +2017,20 @@ function chTeleport(e, i) {
         CH.pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, f.y)))));
         CH.yaw = Math.atan2(-f.x, -f.z);
         chSfx("whoosh");
+        // Slowly out of a floor hole: hop up and step forward, so you land beside the hole
+        // instead of dropping straight back into it.
+        if (Q.na[1] > 0.5 && e.v[1] < 7.5) {
+            let fx = -Math.sin(CH.yaw), fz = -Math.cos(CH.yaw);
+            if (Math.hypot(f.x, f.z) < 0.05) {
+                fx = Q.ua[0];
+                fz = Q.ua[2];
+            }
+            e.v[1] = Math.max(e.v[1], 4.5);
+            if (Math.hypot(e.v[0], e.v[2]) < 3) {
+                e.v[0] = fx * 3;
+                e.v[2] = fz * 3;
+            }
+        }
         let c = CH.crate;
         if (c && c.held) {
             c.p = chHoldPoint();
@@ -2444,8 +2526,8 @@ function chOverlay(mode) {
     }
     let L = CH.L;
     let hole = function (i, name) { return "<span style='color:" + CH_CSS[i] + "'>" + name + "</span>"; };
-    let gun = L.gun === 2 ? "Left click: " + hole(0, "teal hole") + " &nbsp;·&nbsp; Right click: " + hole(1, "pink hole") :
-        L.gun === 1 ? "Left click: " + hole(0, "teal hole") : "No gun yet. Walk.";
+    let gun = L.gun === 2 ? "Left click: " + hole(0, "blue hole") + " &nbsp;·&nbsp; Right click: " + hole(1, "orange hole") :
+        L.gun === 1 ? "Left click: " + hole(0, "blue hole") : "No gun yet. Walk.";
     o.innerHTML = "<div class='ch_box'><h2>" +
         (mode === "pause" ? "PAUSED" : "CHAMBER " + chPad(CH.level + 1) + " · " + L.name.toUpperCase()) + "</h2>" +
         "<div class='ch_go'>" + (mode === "pause" ? "Click to resume" : "Click to enter") + "</div>" +
@@ -2976,7 +3058,7 @@ function chTexNebula() {
     return chCanvasTex(1024, 512, function (g) {
         g.fillStyle = "#04030a";
         g.fillRect(0, 0, 1024, 512);
-        let cols = ["34,211,197", "255,61,154", "120,70,255", "60,120,255"];
+        let cols = ["42,140,255", "255,138,28", "120,70,255", "60,120,255"];
         for (let i = 0; i < 90; i++) {
             let x = Math.random() * 1024, y = 120 + Math.random() * 272, r = 40 + Math.random() * 180;
             let col = cols[i % cols.length], a = 0.03 + Math.random() * 0.07;
