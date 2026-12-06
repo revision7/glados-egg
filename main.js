@@ -314,12 +314,12 @@ function help(argv) {
             println("-Pacman game is played by pressing the arrow keys or WASD. Avoid the ghosts. Just for fun.");
             println("-The programmers never got around to building the Tetris game. They just...left one day in January 2009 to write lucrative error codes for another company and now I have to make up the ones for this system myself.");
             println("-Galaga game is played by shooting the aliens and avoiding their missiles. Press Space to fire, and Left and Right arrows to move. Just for fun.");
-            println("-Chamber is a 3D test chamber. Make two linked holes, walk through one, come out of the other. Mouse to look, WASD to move, left and right click for the holes. 5 chambers. Type 'help chamber' for more.");
+            println("-Chamber is a 3D test chamber. Make two linked holes, walk through one, come out of the other. Mouse to look, WASD to move, left and right click for the holes. 13 chambers. Type 'help chamber' for more.");
             break;
         case "chamber":
             println("'chamber' starts the next test chamber you haven't finished. 'chamber N' replays chamber N, if you've earned it.");
             println("Left click makes a teal hole, right click a pink one, on pale honeycomb walls only. Walk into one, come out of the other. Whatever speed you go in with, you come out with.");
-            println("E picks up the crate. R restarts the chamber. Esc pauses. Q while paused brings you back to me. Finish all 5 and I might even notice.");
+            println("E picks up the crate. R restarts the chamber. Esc pauses. Q while paused brings you back to me. Finish all 13 and I might even notice.");
             break;
         case "achievements":
             println("'achievements' lists what you've earned and what you haven't. Mostly haven't.");
@@ -448,6 +448,7 @@ var CH_STYLE = [
     "#ch_wrap canvas{display:block;width:100%;height:100%}",
     "#ch_cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none}",
     "#ch_title{position:absolute;left:18px;top:14px;font-size:12px;letter-spacing:2px;text-shadow:0 0 6px #000;pointer-events:none}",
+    "#ch_timer{position:absolute;left:50%;top:14px;transform:translateX(-50%);font-size:22px;letter-spacing:3px;color:#ffb347;text-shadow:0 0 8px #000;pointer-events:none;display:none}",
     "#ch_sub{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);width:max-content;max-width:min(720px,88vw);box-sizing:border-box;background:rgba(10,8,5,.78);padding:8px 14px;font-size:15px;line-height:1.45;border-left:3px solid #e8b04a;display:none;pointer-events:none}",
     "#ch_overlay{position:absolute;left:0;top:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,5,.6);cursor:pointer}",
     "#ch_overlay .ch_box{max-width:560px;margin:16px;padding:22px 26px;border:1px solid #6b4b14;background:rgba(20,16,10,.94);font-size:13px;line-height:1.8}",
@@ -456,6 +457,20 @@ var CH_STYLE = [
     "#ch_overlay .ch_keys{color:#b78116}",
     "#ch_fade,#ch_flash{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;pointer-events:none;transition:opacity .6s}",
     "#ch_fade{background:#000}",
+    "#ch_white{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;pointer-events:none;background:#fff}",
+    "#ch_credits{position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;cursor:pointer;background:linear-gradient(rgba(2,1,6,.88),rgba(2,1,6,.35) 30%,rgba(2,1,6,.35) 70%,rgba(2,1,6,.88));animation:ch_cr_in 2s ease-out}",
+    "#ch_credits .ch_cr_roll{position:absolute;left:50%;top:100%;width:min(520px,88vw);transform:translateX(-50%);text-align:center;animation:ch_cr_roll 34s linear forwards;font-size:14px;line-height:1.9;color:#e8b04a}",
+    "#ch_credits h1{font-size:30px;letter-spacing:8px;font-weight:normal;margin:0;color:#f2c46a;text-shadow:0 0 18px rgba(34,211,197,.6),0 0 30px rgba(255,61,154,.4)}",
+    "#ch_credits h2{font-size:13px;letter-spacing:5px;font-weight:normal;margin:46px 0 12px;color:#22d3c5}",
+    "#ch_credits .ch_cr_sub{color:#b78116;margin-top:8px}",
+    "#ch_credits .ch_cr_row{display:flex;justify-content:space-between;gap:20px;border-bottom:1px dotted rgba(232,176,74,.25)}",
+    "#ch_credits .ch_cr_row span:last-child{color:#f4ead2}",
+    "#ch_credits .ch_cr_list{color:#f4ead2}",
+    "#ch_credits .ch_cr_note{margin-top:46px;color:#f4ead2}",
+    "#ch_credits .ch_cr_hint{position:absolute;left:0;right:0;bottom:0;padding:14px 0 16px;background:linear-gradient(rgba(2,1,6,0),rgba(2,1,6,.95) 45%);text-align:center;font-size:12px;letter-spacing:2px;color:#b78116;animation:ch_cr_blink 2s infinite}",
+    "@keyframes ch_cr_roll{from{top:100%}to{top:-150%}}",
+    "@keyframes ch_cr_in{from{opacity:0}to{opacity:1}}",
+    "@keyframes ch_cr_blink{0%,100%{opacity:.4}50%{opacity:1}}",
     "#ch_flash{background:#8a1e9c;transition:opacity .9s}"
 ].join("");
 
@@ -555,6 +570,8 @@ function chLevel(r, o) {
     o.door = r.door;
     o.goo = o.goo || [];
     o.portals = o.portals || [];
+    o.fields = o.fields || [];
+    o.pads = o.pads || [];
     return o;
 }
 
@@ -630,6 +647,127 @@ function chLevels() {
         lines: [
             "Things that fall fast into one hole come out of the other one just as fast.",
             "That isn't a metaphor. It's the only way across. Find somewhere high."
+        ]
+    }));
+
+    // 6. A field that wipes your holes when you walk through it. Shoot after you cross.
+    r = chRoom({ x0: -6, x1: 6, z0: -24, z1: 0, h: 9, f: "m", c: "m", n: "m", s: "m", e: "m", w: "m", door: { x: 0, y: 4 } });
+    r.boxes.push([-6, 0, -24, 6, 4, -16, "m"]);
+    r.boxes.push([-6, 4, -23, -5.5, 9, -17, "p"]);
+    r.boxes.push([5.5, 0, -15, 6, 4, -11, "p"]);
+    L.push(chLevel(r, {
+        name: "Grid", gun: 2, spawn: [0, 0, -3], yaw: 0,
+        fields: [[-6, 0, -9.1, 6, 9, -8.9]],
+        lines: [
+            "That shimmering curtain is a cleansing field. Walk through it and it erases your holes.",
+            "It doesn't hurt. It just undoes everything you did. Like me, on a good day."
+        ]
+    }));
+
+    // 7. A launch pad gives you the height. A floor hole turns it into distance.
+    r = chRoom({ x0: -6, x1: 6, z0: -26, z1: 0, h: 13, f: null, c: "m", n: "m", s: "p", e: "m", w: "m", yb: -2.5, door: { x: 0, y: 0 } });
+    r.boxes.push([-6.5, -0.5, -8, 6.5, 0, 0.5, "p"]);
+    r.boxes.push([-6.5, -2.5, -8, 6.5, -0.5, 0.5, "m"]);
+    r.boxes.push([-6.5, -2.5, -16, 6.5, -2, -8, "m"]);
+    r.boxes.push([-6.5, -2.5, -26.5, 6.5, 0, -16, "m"]);
+    L.push(chLevel(r, {
+        name: "Springboard", gun: 2, spawn: [-3.5, 0, -1.5], yaw: 0,
+        pads: [[-3.5, 0, -4, 3, 14, 0]],
+        goo: [[-6, -16, 6, -8, -1.2]],
+        lines: [
+            "That yellow plate is a launch pad. Step on it. Watch where you come down.",
+            "Then make sure where you come down is a hole. Falling is free. Use it."
+        ]
+    }));
+
+    // 8. A timed button. The door shuts again a few seconds after you step off.
+    r = chRoom({ x0: -7, x1: 7, z0: -22, z1: 0, h: 9, f: "m", c: "m", n: "m", s: "p", e: "m", w: "m", door: { x: 0, y: 4 }, locked: true });
+    r.boxes.push([-7, 0, -22, 7, 4, -14, "m"]);
+    r.boxes.push([6.5, 4, -21, 7, 9, -15, "p"]);
+    L.push(chLevel(r, {
+        name: "Countdown", gun: 2, spawn: [-2, 0, -3], yaw: 0,
+        button: [4, 0, -4], timer: 5,
+        lines: [
+            "This button is on a timer. Step off it and the door gives you five seconds.",
+            "Plan the route before you press it. I know planning is new. Try it anyway."
+        ]
+    }));
+
+    // 9. The crate can't go through the field. It can go through a hole.
+    r = chRoom({ x0: -7, x1: 7, z0: -24, z1: 0, h: 7, f: "m", c: "m", n: "m", s: "m", e: "m", w: "m", door: { x: 0, y: 0 }, locked: true });
+    r.boxes.push([-7, 0, -8, -6.5, 5, -2, "p"]);
+    r.boxes.push([6.5, 0, -21, 7, 5, -13, "p"]);
+    L.push(chLevel(r, {
+        name: "Customs", gun: 2, spawn: [0, 0, -2.5], yaw: 0,
+        crate: [-3, 0.35, -5], button: [2, 0, -18],
+        fields: [[-7, 0, -10.1, 7, 7, -9.9]],
+        lines: [
+            "Crates don't survive the cleansing field. You do. I keep checking.",
+            "So the crate takes the scenic route. Through a hole. Same as you."
+        ]
+    }));
+
+    // 10. The button is in a cage. Drop the crate in from the ceiling.
+    r = chRoom({ x0: -7, x1: 7, z0: -22, z1: 0, h: 8, f: "m", c: "m", n: "m", s: "m", e: "m", w: "m", door: { x: 0, y: 0 }, locked: true });
+    r.boxes.push([1.2, 0, -17.8, 4.8, 3, -17.5, "m"]);
+    r.boxes.push([1.2, 0, -14.5, 4.8, 3, -14.2, "m"]);
+    r.boxes.push([1.2, 0, -17.5, 1.5, 3, -14.5, "m"]);
+    r.boxes.push([4.5, 0, -17.5, 4.8, 3, -14.5, "m"]);
+    r.boxes.push([2, 7.5, -17, 4, 8, -15, "p"]);
+    r.boxes.push([-5, 0, -10, -1, 0.3, -6, "p"]);
+    L.push(chLevel(r, {
+        name: "Postage", gun: 2, spawn: [0, 0, -2.5], yaw: 0,
+        crate: [-3, 0.35, -3], button: [3, 0, -16, 1.3],
+        lines: [
+            "The button is in a cage. The cage has no door. The ceiling above it has a pale patch.",
+            "Send the crate. Not yourself. If you climb in there anyway, R restarts. I'll pretend not to see."
+        ]
+    }));
+
+    // 11. The only pale floor is on top of the platform. You have to get high enough to see it.
+    r = chRoom({ x0: -7, x1: 7, z0: -24, z1: 0, h: 14, f: "m", c: "m", n: "m", s: "p", e: "m", w: "m", door: { x: 0, y: 8 } });
+    r.boxes.push([-7, 0, -24, 7, 7.6, -17, "m"]);
+    r.boxes.push([-7, 7.6, -24, 7, 8, -17, "p"]);
+    L.push(chLevel(r, {
+        name: "Vantage", gun: 2, spawn: [0, 0, -3], yaw: 0,
+        pads: [[0, 0, -10, 0, 15, 0]],
+        lines: [
+            "The top of that platform takes holes. You can't see it from down here. That's the problem.",
+            "The pad keeps bouncing you while you stand on it. Shoot at the top of the bounce. Walk off when you're done."
+        ]
+    }));
+
+    // 12. Fall through the floor into the ceiling until you're fast enough. Then change the exit.
+    r = chRoom({ x0: -7, x1: 7, z0: -40, z1: 0, h: 12, f: null, c: "m", n: "m", s: "p", e: "m", w: "m", yb: -2.5, door: { x: 0, y: 0 } });
+    r.boxes.push([-7.5, -0.5, -8, 7.5, 0, 0.5, "p"]);
+    r.boxes.push([-7.5, -2.5, -8, 7.5, -0.5, 0.5, "m"]);
+    r.boxes.push([-7.5, -2.5, -30, 7.5, -2, -8, "m"]);
+    r.boxes.push([-7.5, -2.5, -40.5, 7.5, 0, -30, "m"]);
+    r.boxes.push([-7, 11.5, -8, 7, 12, 0, "p"]);
+    L.push(chLevel(r, {
+        name: "Terminal", gun: 2, spawn: [0, 0, -3], yaw: 0,
+        goo: [[-7, -30, 7, -8, -1.2]],
+        lines: [
+            "That's a lot of goo. You'll need more speed than anyone should have.",
+            "A hole in the floor and one right above it in the ceiling. Fall for a while. Then move the ceiling one to the wall, high up."
+        ]
+    }));
+
+    // 13. Everything at once: the crate over the goo, a bounce for the view, a hole to the top.
+    r = chRoom({ x0: -7, x1: 7, z0: -26, z1: 0, h: 15, f: "m", c: "m", n: "m", s: "p", e: "m", w: "m", door: { x: 0, y: 9.6 }, locked: true });
+    r.boxes.push([-7, 0, -6, 7, 1.5, 0, "m"]);
+    r.boxes.push([-7, 0, -26, 7, 4, -14, "m"]);
+    r.boxes.push([-7, 4, -26, 7, 9.2, -22, "m"]);
+    r.boxes.push([-7, 9.2, -26, 7, 9.6, -22, "p"]);
+    r.boxes.push([-7, 4, -21, -6.5, 9, -15, "p"]);
+    L.push(chLevel(r, {
+        name: "Graduation", gun: 2, spawn: [-2, 1.5, -2.5], yaw: 0,
+        crate: [3, 1.85, -3], button: [3, 4, -16],
+        pads: [[0, 4, -20.5, 0, 15, 0]],
+        goo: [[-7, -14, 7, -6, 1.0]],
+        lines: [
+            "The last chamber. It uses everything. I didn't make it fair. I made it final.",
+            "Crate on the button. Then up. You know how up works now. Mostly."
         ]
     }));
 
@@ -815,6 +953,66 @@ function chTexGoo() {
     });
 }
 
+// A soft round glow, tinted by whatever uses it.
+function chTexGlow() {
+    return chCanvasTex(128, 128, function (g) {
+        let grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+        grd.addColorStop(0, "rgba(255,255,255,1)");
+        grd.addColorStop(0.25, "rgba(255,255,255,0.55)");
+        grd.addColorStop(0.6, "rgba(255,255,255,0.12)");
+        grd.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = grd;
+        g.fillRect(0, 0, 128, 128);
+    }, false);
+}
+
+// The cleansing field: faint vertical streaks that scroll.
+function chTexField() {
+    return chCanvasTex(128, 128, function (g) {
+        g.clearRect(0, 0, 128, 128);
+        for (let i = 0; i < 40; i++) {
+            let x = Math.random() * 128, w = 1 + Math.random() * 3, a = 0.08 + Math.random() * 0.3;
+            let grd = g.createLinearGradient(0, 0, 0, 128);
+            grd.addColorStop(0, "rgba(160,220,255,0)");
+            grd.addColorStop(0.5, "rgba(160,220,255," + a + ")");
+            grd.addColorStop(1, "rgba(160,220,255,0)");
+            g.fillStyle = grd;
+            g.fillRect(x, 0, w, 128);
+        }
+        g.fillStyle = "rgba(120,190,255,0.05)";
+        g.fillRect(0, 0, 128, 128);
+    });
+}
+
+// A launch pad: hazard ring and a chevron.
+function chTexPad() {
+    return chCanvasTex(128, 128, function (g) {
+        g.fillStyle = "#1d2127";
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = "#f2b33d";
+        g.beginPath();
+        g.arc(64, 64, 58, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#1d2127";
+        g.beginPath();
+        g.arc(64, 64, 46, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#ffe08a";
+        for (let k = 0; k < 2; k++) {
+            let y = 44 + k * 26;
+            g.beginPath();
+            g.moveTo(64, y - 14);
+            g.lineTo(88, y + 6);
+            g.lineTo(76, y + 6);
+            g.lineTo(64, y - 4);
+            g.lineTo(52, y + 6);
+            g.lineTo(40, y + 6);
+            g.closePath();
+            g.fill();
+        }
+    }, false);
+}
+
 // A box mesh whose texture is laid out in world space, so neighbouring boxes line up.
 function chBoxGeo(min, max, tile) {
     let w = max[0] - min[0], h = max[1] - min[1], d = max[2] - min[2];
@@ -848,16 +1046,21 @@ var CH_PORTAL_FRAG = [
     "    vec2 c = vUv * 2.0 - 1.0;",
     "    float r = length(c);",
     "    if (r > 1.0) discard;",
-    "    float a = atan(c.y, c.x);",
+    "    // The angle as a unit complex number, so there is no seam where an angle would wrap.",
+    "    vec2 z = c / max(r, 1e-4);",
+    "    vec2 z2 = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);",
+    "    vec2 z4 = vec2(z2.x * z2.x - z2.y * z2.y, 2.0 * z2.x * z2.y);",
+    "    vec2 z6 = vec2(z4.x * z2.x - z4.y * z2.y, z4.x * z2.y + z4.y * z2.x);",
     "    vec3 col;",
     "    if (open > 0.5) {",
     "        col = texture2D(map, gl_FragCoord.xy / res).rgb;",
     "    } else {",
-    "        float s = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - time * 2.5);",
+    "        float ph = r * 9.0 - time * 2.5;",
+    "        float s = 0.5 + 0.5 * (z2.y * cos(ph) + z2.x * sin(ph));",
     "        col = color * (0.18 + 0.45 * s * (1.0 - r * 0.6));",
     "    }",
     "    float edge = smoothstep(0.78, 1.0, r);",
-    "    float shimmer = 0.75 + 0.25 * sin(time * 4.0 + a * 6.0);",
+    "    float shimmer = 0.75 + 0.25 * (z6.y * cos(time * 4.0) + z6.x * sin(time * 4.0));",
     "    gl_FragColor = vec4(mix(col, color * shimmer, edge), 1.0);",
     "}"
 ].join("\n");
@@ -866,7 +1069,7 @@ function chOpen(start) {
     CH = {
         timers: [], sayTimers: [], said: {}, keys: {}, pending: null,
         portals: [null, null], pv: [], xform: [null, null], xrot: [null, null],
-        tex: {}, mats: {}, time: 0, bob: 0, gunKick: 0, yaw: 0, pitch: 0, locked: false, done: false
+        tex: {}, mats: {}, time: 0, playTime: 0, shakeAmt: 0, finale: null, amb: null, bob: 0, gunKick: 0, yaw: 0, pitch: 0, locked: false, done: false
     };
     let wrap = document.createElement("div");
     wrap.id = "ch_wrap";
@@ -876,7 +1079,7 @@ function chOpen(start) {
         "<path id='ch_x0' d='M -7 -9 L -11 -9 L -11 9 L -7 9' fill='none' stroke-width='2.5'/>" +
         "<path id='ch_x1' d='M 7 -9 L 11 -9 L 11 9 L 7 9' fill='none' stroke-width='2.5'/>" +
         "<circle r='1.4' fill='#f4ead2'/></svg>" +
-        "<div id='ch_title'></div><div id='ch_sub'></div><div id='ch_flash'></div><div id='ch_fade'></div><div id='ch_overlay'></div>";
+        "<div id='ch_title'></div><div id='ch_timer'></div><div id='ch_sub'></div><div id='ch_flash'></div><div id='ch_white'></div><div id='ch_fade'></div><div id='ch_overlay'></div>";
     document.body.appendChild(wrap);
     CH.wrap = wrap;
     CH.canvas = wrap.querySelector("#ch_canvas");
@@ -900,7 +1103,10 @@ function chOpen(start) {
     CH.camera = cam;
     CH.vcam = new THREE.PerspectiveCamera(75, 1, 0.02, 200);
 
-    CH.tex = { panel: chTexPanel(), metal: chTexMetal(), door: chTexDoor(), crate: chTexCrate(), exit: chTexExit(), goo: chTexGoo() };
+    CH.tex = {
+        panel: chTexPanel(), metal: chTexMetal(), door: chTexDoor(), crate: chTexCrate(), exit: chTexExit(), goo: chTexGoo(),
+        glow: chTexGlow(), field: chTexField(), pad: chTexPad()
+    };
     CH.mats = {
         p: new THREE.MeshLambertMaterial({ map: CH.tex.panel }),
         m: new THREE.MeshLambertMaterial({ map: CH.tex.metal }),
@@ -909,8 +1115,25 @@ function chOpen(start) {
         crate: new THREE.MeshLambertMaterial({ map: CH.tex.crate }),
         goo: new THREE.MeshBasicMaterial({ map: CH.tex.goo }),
         strip: new THREE.MeshBasicMaterial({ color: 0xfff1d0 }),
-        dark: new THREE.MeshLambertMaterial({ color: 0x23272d })
+        dark: new THREE.MeshLambertMaterial({ color: 0x23272d }),
+        field: new THREE.MeshBasicMaterial({ map: CH.tex.field, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }),
+        fieldEdge: new THREE.MeshBasicMaterial({ color: 0x9fd8ff }),
+        pad: new THREE.MeshLambertMaterial({ map: CH.tex.pad }),
+        padGlow: new THREE.MeshBasicMaterial({ color: 0xffc94a, transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending })
     };
+
+    // The shot: a bright blob that flies from the gun to wherever you aimed.
+    CH.bolt = new THREE.Sprite(new THREE.SpriteMaterial({ map: CH.tex.glow, color: CH_COLORS[0], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    CH.bolt.visible = false;
+    CH.bolt.scale.setScalar(0.5);
+    scene.add(CH.bolt);
+    CH.boltT = 1;
+    CH.boltFrom = new THREE.Vector3();
+    CH.boltTo = new THREE.Vector3();
+    CH.splash = new THREE.Sprite(new THREE.SpriteMaterial({ map: CH.tex.glow, color: CH_COLORS[0], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    CH.splash.visible = false;
+    scene.add(CH.splash);
+    CH.splashT = 1;
 
     // The gun lives in its own little scene, drawn last over a cleared depth buffer,
     // so it never sinks into a wall and never shows up in the holes.
@@ -921,25 +1144,7 @@ function chOpen(start) {
     CH.gunScene.add(gunSun);
     CH.gunCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
     CH.gunScene.add(CH.gunCam);
-    let gun = new THREE.Group();
-    let gunPart = function (geo, color, x, y, z, rx) {
-        let m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: color }));
-        m.position.set(x, y, z);
-        m.rotation.x = rx || 0;
-        gun.add(m);
-        return m;
-    };
-    gunPart(new THREE.CylinderGeometry(0.052, 0.06, 0.34, 18), 0xd9d2c0, 0, 0, 0, Math.PI / 2);
-    gunPart(new THREE.CylinderGeometry(0.064, 0.064, 0.05, 18), 0x2c3138, 0, 0, -0.1, Math.PI / 2);
-    gunPart(new THREE.CylinderGeometry(0.075, 0.05, 0.08, 18), 0x2c3138, 0, 0, -0.2, Math.PI / 2);
-    gunPart(new THREE.BoxGeometry(0.05, 0.11, 0.07), 0x2c3138, 0, -0.08, 0.07);
-    CH.gunTip = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), new THREE.MeshBasicMaterial({ color: CH_COLORS[0] }));
-    CH.gunTip.position.set(0, 0, -0.255);
-    gun.add(CH.gunTip);
-    gun.rotation.set(0.04, 0.1, 0);
-    gun.scale.setScalar(0.8);
-    CH.gunCam.add(gun);
-    CH.gun = gun;
+    chBuildGun();
 
     // Your own body. Only visible when you see yourself through a hole.
     let body = new THREE.Group();
@@ -1005,10 +1210,138 @@ function chOpen(start) {
     document.addEventListener("pointerlockerror", chLockError);
 
     chResize();
+    chAmbStart();
     chLoadLevel(start);
     chOverlay("start");
     CH.last = performance.now() / 1000;
     CH.raf = requestAnimationFrame(chFrame);
+}
+
+// The hole gun: a glossy white shell, a black core housing, three claws that flex when it fires,
+// a spinning collar, a glowing charge tube, and a core that lights everything in its colour.
+// It points down -z and lives in front of the gun camera.
+function chBuildGun() {
+    let gun = new THREE.Group();
+    let white = new THREE.MeshPhongMaterial({ color: 0xf1ede4, specular: 0x8a8a8a, shininess: 90 });
+    let black = new THREE.MeshPhongMaterial({ color: 0x1b1f25, specular: 0x444444, shininess: 50 });
+    let grey = new THREE.MeshPhongMaterial({ color: 0x7d858f, specular: 0x666666, shininess: 70 });
+    let glass = new THREE.MeshPhongMaterial({ color: 0xbfe9ff, specular: 0xffffff, shininess: 120, transparent: true, opacity: 0.28, depthWrite: false });
+    let lit = new THREE.MeshBasicMaterial({ color: CH_COLORS[0] });
+    let add = function (parent, geo, mat, x, y, z, rx, ry, rz) {
+        let m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        m.rotation.set(rx || 0, ry || 0, rz || 0);
+        parent.add(m);
+        return m;
+    };
+    let H = Math.PI / 2;
+
+    // Shell: a rounded tail flowing into a tapered body.
+    add(gun, new THREE.SphereGeometry(0.078, 28, 18), white, 0, 0, 0.13).scale.set(1, 1, 1.2);
+    add(gun, new THREE.CylinderGeometry(0.078, 0.064, 0.24, 28), white, 0, 0, 0.02, H);
+    add(gun, new THREE.TorusGeometry(0.071, 0.006, 8, 36), black, 0, 0, 0.075);
+    // A lit ring and a black cap on the tail, so the back is worth looking at too.
+    add(gun, new THREE.CylinderGeometry(0.045, 0.05, 0.02, 24), black, 0, 0, 0.215, Math.PI / 2);
+    add(gun, new THREE.TorusGeometry(0.036, 0.005, 8, 32), lit, 0, 0, 0.227);
+    add(gun, new THREE.TorusGeometry(0.0785, 0.004, 8, 36), lit, 0, 0, 0.13);
+    add(gun, new THREE.TorusGeometry(0.067, 0.005, 8, 36), black, 0, 0, -0.04);
+    // Side panel seams and an underslung grip.
+    add(gun, new THREE.BoxGeometry(0.004, 0.026, 0.16), black, 0.077, 0.012, 0.03);
+    add(gun, new THREE.BoxGeometry(0.004, 0.026, 0.16), black, -0.077, 0.012, 0.03);
+    add(gun, new THREE.BoxGeometry(0.046, 0.11, 0.06), black, 0, -0.095, 0.1, -0.35);
+    add(gun, new THREE.BoxGeometry(0.05, 0.03, 0.17), grey, 0, -0.07, 0.0);
+
+    // Collar and the black front housing the claws grow out of.
+    add(gun, new THREE.CylinderGeometry(0.07, 0.07, 0.035, 28), black, 0, 0, -0.112, H);
+    add(gun, new THREE.CylinderGeometry(0.045, 0.066, 0.06, 28), black, 0, 0, -0.158, H);
+    let spinner = new THREE.Group();
+    spinner.position.z = -0.112;
+    for (let k = 0; k < 6; k++) {
+        let a = k * Math.PI / 3;
+        add(spinner, new THREE.BoxGeometry(0.014, 0.01, 0.026), k % 2 ? grey : lit, Math.cos(a) * 0.074, Math.sin(a) * 0.074, 0, 0, 0, a);
+    }
+    gun.add(spinner);
+
+    // Three claws. Each sits on a hinge so it can flex outwards when the gun fires.
+    let claws = [];
+    for (let k = 0; k < 3; k++) {
+        let around = new THREE.Group();
+        around.rotation.z = k * Math.PI * 2 / 3 + Math.PI / 2;
+        around.position.z = -0.17;
+        let hinge = new THREE.Group();
+        hinge.position.y = 0.046;
+        add(hinge, new THREE.BoxGeometry(0.026, 0.018, 0.13), black, 0, 0, -0.065);
+        add(hinge, new THREE.BoxGeometry(0.022, 0.016, 0.06), grey, 0, -0.016, -0.145, -0.55);
+        add(hinge, new THREE.BoxGeometry(0.008, 0.005, 0.1), lit, 0, -0.011, -0.06);
+        around.add(hinge);
+        gun.add(around);
+        claws.push(hinge);
+    }
+
+    // The core, its glow, and a light that colours the claws.
+    let core = add(gun, new THREE.SphereGeometry(0.03, 18, 12), lit, 0, 0, -0.215);
+    let glowMat = new THREE.SpriteMaterial({ map: CH.tex.glow, color: CH_COLORS[0], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    let glow = new THREE.Sprite(glowMat);
+    glow.position.set(0, 0, -0.215);
+    glow.scale.setScalar(0.2);
+    gun.add(glow);
+    let flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: CH.tex.glow, color: CH_COLORS[0], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    flash.position.set(0, 0, -0.3);
+    gun.add(flash);
+    let light = new THREE.PointLight(CH_COLORS[0], 1.2, 0.5, 2);
+    light.position.set(0, 0, -0.2);
+    gun.add(light);
+
+    // A glass charge tube along the top with a glowing rod inside.
+    add(gun, new THREE.CylinderGeometry(0.016, 0.016, 0.2, 16), glass, 0, 0.082, 0.01, H);
+    let rod = add(gun, new THREE.CylinderGeometry(0.006, 0.006, 0.19, 8), lit, 0, 0.082, 0.01, H);
+    add(gun, new THREE.CylinderGeometry(0.02, 0.02, 0.018, 16), black, 0, 0.082, 0.115, H);
+    add(gun, new THREE.CylinderGeometry(0.02, 0.02, 0.018, 16), black, 0, 0.082, -0.095, H);
+    add(gun, new THREE.BoxGeometry(0.012, 0.02, 0.16), black, 0, 0.068, 0.01);
+
+    // Two lamps on the side: one per hole, lit while that hole exists.
+    let lamps = [0, 1].map(function (i) {
+        let m = add(gun, new THREE.SphereGeometry(0.009, 10, 8), new THREE.MeshBasicMaterial({ color: CH_COLORS[i] }), -0.074, 0.03, 0.07 - i * 0.03);
+        return m;
+    });
+
+    gun.scale.setScalar(0.72);
+    CH.gunCam.add(gun);
+    CH.gun = gun;
+    CH.gunParts = { lit: lit, core: core, glow: glow, flash: flash, light: light, rod: rod, claws: claws, spinner: spinner, lamps: lamps };
+    CH.gunColor = new THREE.Color(CH_COLORS[0]);
+    CH.gunTarget = new THREE.Color(CH_COLORS[0]);
+    CH.gunSpin = 0;
+}
+
+// Per frame: sway, recoil, claws, spinning collar and the colour easing towards the last shot.
+function chGunVisuals(dt) {
+    let G = CH.gunParts, k = CH.gunKick, P = CH.player;
+    let moving = P.grounded && Math.hypot(P.v[0], P.v[2]) > 0.5;
+    let sway = Math.sin(CH.time * 1.3) * 0.004;
+    CH.gun.position.set(
+        0.25 + Math.sin(CH.bob) * 0.009 + sway,
+        -0.19 + Math.abs(Math.cos(CH.bob)) * 0.009 + Math.sin(CH.time * 1.9) * 0.003 - (P.grounded ? 0 : Math.max(-0.02, Math.min(0.02, P.v[1] * 0.002))),
+        -0.66 + k * 0.08
+    );
+    CH.gun.rotation.set(0.08 + k * 0.18, 0.42 + sway, moving ? Math.sin(CH.bob) * 0.02 : 0);
+    CH.gunColor.lerp(CH.gunTarget, Math.min(1, dt * 10));
+    G.lit.color.copy(CH.gunColor);
+    G.glow.material.color.copy(CH.gunColor);
+    G.flash.material.color.copy(CH.gunColor);
+    G.light.color.copy(CH.gunColor);
+    let pulse = 0.5 + 0.5 * Math.sin(CH.time * 5);
+    G.glow.scale.setScalar(0.17 + pulse * 0.05 + k * 0.16);
+    G.light.intensity = 0.9 + pulse * 0.5 + k * 2.5;
+    G.core.scale.setScalar(1 + k * 0.5);
+    G.rod.scale.set(1 + pulse * 0.5, 1, 1 + pulse * 0.5);
+    G.flash.material.opacity = k;
+    G.flash.scale.setScalar(0.08 + (1 - k) * 0.35 * (k > 0 ? 1 : 0));
+    CH.gunSpin += dt * (2 + k * 30);
+    G.spinner.rotation.z = CH.gunSpin;
+    let splay = 0.1 + k * 0.45 + pulse * 0.03;
+    G.claws.forEach(function (c) { c.rotation.x = splay; });
+    G.lamps.forEach(function (m, i) { m.visible = !!CH.portals[i] || Math.sin(CH.time * 6) > 0.6; });
 }
 
 function chClose() {
@@ -1016,6 +1349,7 @@ function chClose() {
         return;
     }
     let c = CH;
+    chAmbStop(c);
     CH = null;
     abort = function () { };
     cancelAnimationFrame(c.raf);
@@ -1040,7 +1374,7 @@ function chClose() {
                 return;
             }
             sc.traverse(function (o) {
-                if (o.geometry) {
+                if (o.geometry && !o.isSprite) {
                     o.geometry.dispose();
                 }
                 if (o.material && o.material.dispose) {
@@ -1063,15 +1397,23 @@ function chClose() {
 
 function chQuit() {
     let n = CH ? CH.level + 1 : 1;
+    if (CH) {
+        chStat("time", CH.playTime);
+    }
     chClose();
     println("You left test chamber " + n + ". I saved your progress. I didn't have to.");
     oc();
 }
 
 function chFinish() {
+    if (!CH) {
+        return;
+    }
     achieve("chambers");
     chClose();
+    let st = chStats();
     println("That was the last test chamber.");
+    println("Holes made: " + st.holes + ". Times dissolved: " + st.deaths + ". Time spent testing: " + chClock(st.time) + ".");
     println("There's no cake at the end. There's this console. You've seen it.");
     println("I'll tell the other test subjects you did well. There aren't any. I'll tell them anyway.");
     println("Type 'chamber N' to run one again. I'll be watching. I'm always watching.");
@@ -1129,17 +1471,58 @@ function chLoadLevel(i) {
         g.add(m);
     });
 
+    if (CH.button) {
+        CH.button.mat.dispose();
+    }
     CH.button = null;
     if (L.button) {
-        let b = L.button;
-        let base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.1, 28), CH.mats.dark);
+        let b = L.button, br = b[3] || 0.8;
+        let base = new THREE.Mesh(new THREE.CylinderGeometry(br + 0.05, br + 0.15, 0.1, 28), CH.mats.dark);
         base.position.set(b[0], b[1] + 0.05, b[2]);
         let mat = new THREE.MeshLambertMaterial({ color: 0xd2402f });
-        let top = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 28), mat);
+        let top = new THREE.Mesh(new THREE.CylinderGeometry(br - 0.18, br - 0.18, 0.1, 28), mat);
         top.position.set(b[0], b[1] + 0.14, b[2]);
         g.add(base, top);
-        CH.button = { p: b, top: top, mat: mat, pressed: false };
+        CH.button = { p: b, r: br, top: top, mat: mat, pressed: false, active: false, timer: L.timer || 0, until: -1, tick: -1 };
     }
+
+    // Cleansing fields: thin glowing slabs with bright edges.
+    CH.fields = L.fields.map(function (f) {
+        let min = f.slice(0, 3), max = f.slice(3, 6);
+        let w = max[0] - min[0], h = max[1] - min[1], d = max[2] - min[2];
+        let geo = new THREE.BoxGeometry(w, h, d);
+        let uv = geo.attributes.uv, nor = geo.attributes.normal;
+        for (let k = 0; k < uv.count; k++) {
+            let across = Math.abs(nor.getZ(k)) > 0.5 ? w : d;
+            uv.setXY(k, uv.getX(k) * across / 3, uv.getY(k) * h / 3);
+        }
+        let m = new THREE.Mesh(geo, CH.mats.field);
+        m.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+        m.renderOrder = 2;
+        g.add(m);
+        let thin = d < w ? 2 : 0;
+        [min[1] + 0.03, max[1] - 0.03].forEach(function (y) {
+            let e = new THREE.Mesh(new THREE.BoxGeometry(thin === 2 ? w : 0.08, 0.06, thin === 2 ? 0.08 : d), CH.mats.fieldEdge);
+            e.position.set(m.position.x, y, m.position.z);
+            g.add(e);
+        });
+        return { min: min, max: max };
+    });
+
+    // Launch pads: a flat plate with a soft column of light over it.
+    CH.pads = L.pads.map(function (pd) {
+        let plate = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.9, 0.08, 28), [CH.mats.dark, CH.mats.pad, CH.mats.dark]);
+        plate.position.set(pd[0], pd[1] + 0.04, pd[2]);
+        if (pd[3] || pd[5]) {
+            plate.rotation.y = Math.atan2(-pd[3], -pd[5]);
+        }
+        let glow = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.6, 24, 1, true), CH.mats.padGlow);
+        glow.geometry.translate(0, 0.3, 0);
+        glow.position.set(pd[0], pd[1] + 0.08, pd[2]);
+        g.add(plate, glow);
+        return { p: pd.slice(0, 3), v: pd.slice(3, 6), glow: glow, glowAmt: 0 };
+    });
+    CH.wrap.querySelector("#ch_timer").style.display = "none";
 
     CH.crate = null;
     if (L.crate) {
@@ -1166,7 +1549,11 @@ function chLoadLevel(i) {
     chCrosshair();
 
     CH.gun.visible = L.gun > 0;
-    CH.gunTip.material.color.setHex(CH_COLORS[0]);
+    chAmbRetune(i);
+    CH.gunTarget.setHex(CH_COLORS[0]);
+    CH.gunColor.setHex(CH_COLORS[0]);
+    CH.boltT = CH.splashT = 1;
+    CH.bolt.visible = CH.splash.visible = false;
     CH.wrap.querySelector("#ch_title").textContent = "CHAMBER " + chPad(i + 1) + " / " + chPad(chLevels().length) + "  ·  " + L.name.toUpperCase();
     chSpawn();
     CH.said = {};
@@ -1251,6 +1638,7 @@ function chSetPortal(i, P) {
     pv.disc.scale.set(CH_PW, CH_PH, 1);
     pv.ring.scale.set(CH_PW, CH_PH, 1);
     pv.disc.visible = pv.ring.visible = true;
+    pv.born = CH.time;
     let both = !!(CH.portals[0] && CH.portals[1]);
     for (let k = 0; k < 2; k++) {
         CH.pv[k].mat.uniforms.open.value = both ? 1 : 0;
@@ -1361,7 +1749,7 @@ function chShoot(i) {
         return;
     }
     CH.gunKick = 1;
-    CH.gunTip.material.color.setHex(CH_COLORS[i]);
+    CH.gunTarget.setHex(CH_COLORS[i]);
     // Aim from where you're looking now, not where you were looking last frame.
     CH.camera.position.fromArray(CH.player.p);
     CH.camera.rotation.set(CH.pitch, CH.yaw, 0);
@@ -1370,6 +1758,9 @@ function chShoot(i) {
     let targets = CH.shootables.filter(function (m) { return !(CH.crate && CH.crate.held && m === CH.crate.mesh); });
     let h = CH.ray.intersectObjects(targets, false)[0];
     let s = h && h.object.userData.solid;
+    if (h) {
+        chBolt(i, h.point, h.face ? h.face.normal : null);
+    }
     if (!s || s.kind !== "p") {
         chSfx("fizzle");
         if (s && s.kind === "m") {
@@ -1385,6 +1776,7 @@ function chShoot(i) {
     }
     chSetPortal(i, P);
     chSfx("shoot" + i);
+    chStat("holes", 1);
 }
 
 // PHYSICS. Everything is an axis-aligned box moving through axis-aligned boxes.
@@ -1643,14 +2035,37 @@ function chUpdate(dt) {
         }
     }
 
+    chPads(P, CH_EYE);
+    if (c && !c.held) {
+        chPads(c, 0.35);
+    }
+    chFields(P, c);
+
     let b = CH.button;
     if (b) {
         let pressed = chOnButton(P.p, CH_EYE) || (c && !c.held && chOnButton(c.p, 0.35));
         if (pressed !== b.pressed) {
             b.pressed = pressed;
-            b.mat.color.setHex(pressed ? 0x49ff8a : 0xd2402f);
-            chSfx(pressed ? "button" : "unbutton");
+            chSfx(pressed ? "button" : (b.timer ? "tick" : "unbutton"));
         }
+        if (b.timer) {
+            if (pressed) {
+                b.until = CH.time + b.timer;
+            }
+            let left = b.until - CH.time;
+            b.active = pressed || left > 0;
+            if (!pressed && b.active && Math.ceil(left) !== b.tick) {
+                b.tick = Math.ceil(left);
+                chSfx("tick");
+            }
+            if (!b.active && b.tick > 0) {
+                b.tick = -1;
+                chSfx("unbutton");
+            }
+        } else {
+            b.active = pressed;
+        }
+        b.mat.color.setHex(pressed ? 0x49ff8a : b.active ? 0xffa53a : 0xd2402f);
     }
 
     if (chInGoo(P.p, P.p[1] - CH_EYE) || P.p[1] < -40) {
@@ -1663,12 +2078,79 @@ function chUpdate(dt) {
 }
 
 function chOnButton(p, below) {
-    let b = CH.button.p, dx = p[0] - b[0], dz = p[2] - b[2];
-    if (dx * dx + dz * dz > 0.64) {
+    let b = CH.button.p, r = CH.button.r, dx = p[0] - b[0], dz = p[2] - b[2];
+    if (dx * dx + dz * dz > r * r) {
         return false;
     }
     let bottom = p[1] - below;
     return bottom > b[1] - 0.05 && bottom < b[1] + 0.4;
+}
+
+// A pad throws whatever lands on it.
+function chPads(e, below) {
+    if (!e.grounded) {
+        return;
+    }
+    for (let k = 0; k < CH.pads.length; k++) {
+        let pd = CH.pads[k], dx = e.p[0] - pd.p[0], dz = e.p[2] - pd.p[2];
+        let foot = e.p[1] - below - pd.p[1];
+        if (dx * dx + dz * dz < 0.64 && foot > -0.05 && foot < 0.25) {
+            // Aim from the middle of the pad, wherever on it you stepped, so it always lands you in the same place.
+            let T = 2 * pd.v[1] / CH_GRAV;
+            e.v = [pd.v[0] - dx / T, pd.v[1], pd.v[2] - dz / T];
+            e.grounded = false;
+            pd.glowAmt = 1;
+            chSfx("pad");
+            return;
+        }
+    }
+}
+
+// Walking through a cleansing field closes your holes. A crate that touches one is destroyed.
+function chFields(P, c) {
+    for (let k = 0; k < CH.fields.length; k++) {
+        let f = CH.fields[k];
+        if (chOverlap(P, P.p, f) && (CH.portals[0] || CH.portals[1])) {
+            chClearPortals();
+            chSfx("fizzle");
+            chHint("field", "The field closed your holes. That's what it's for. Make new ones on this side.");
+        }
+        if (c && chOverlap(c, c.p, f)) {
+            c.held = false;
+            c.p = c.start.slice();
+            c.v = [0, 0, 0];
+            chSfx("die");
+            chHint("fieldcrate", "The field ate the crate. I did say. I've made you another, back where it started.");
+        }
+    }
+}
+
+function chClearPortals() {
+    CH.portals = [null, null];
+    CH.xform = [null, null];
+    CH.xrot = [null, null];
+    CH.pv.forEach(function (pv) {
+        pv.disc.visible = pv.ring.visible = false;
+        pv.mat.uniforms.open.value = 0;
+    });
+    chCrosshair();
+}
+
+// The visible shot: a blob from the gun's muzzle to the point you hit, then a splash there.
+function chBolt(i, point, normal) {
+    let cam = CH.camera;
+    CH.boltFrom.set(0.17, -0.15, -0.6).applyMatrix4(cam.matrixWorld);
+    CH.boltTo.copy(point);
+    if (normal) {
+        CH.boltTo.addScaledVector(normal, 0.05);
+    }
+    CH.bolt.material.color.setHex(CH_COLORS[i]);
+    CH.splash.material.color.setHex(CH_COLORS[i]);
+    CH.splash.position.copy(CH.boltTo);
+    CH.bolt.position.copy(CH.boltFrom);
+    CH.bolt.visible = true;
+    CH.boltT = 0;
+    CH.splashT = 1;
 }
 
 function chUse() {
@@ -1705,6 +2187,7 @@ function chUse() {
 
 function chDie() {
     chSfx("die");
+    chStat("deaths", 1);
     let fl = CH.wrap.querySelector("#ch_flash");
     fl.style.transition = "none";
     fl.style.opacity = "0.7";
@@ -1728,6 +2211,8 @@ function chComplete() {
     }
     CH.done = true;
     let i = CH.level, count = chLevels().length;
+    chStat("time", CH.playTime);
+    CH.playTime = 0;
     if ((memLoad().chamberBest || 0) < i + 1) {
         memSet({ chamberBest: i + 1 });
     }
@@ -1744,10 +2229,10 @@ function chComplete() {
         }
         if (i + 1 < count) {
             chLoadLevel(i + 1);
-            CH.wrap.querySelector("#ch_fade").style.opacity = "0";
         } else {
-            chFinish();
+            chFinale();
         }
+        CH.wrap.querySelector("#ch_fade").style.opacity = "0";
     }, 2300));
 }
 
@@ -1785,6 +2270,11 @@ function chRenderPortal(i) {
 function chRender() {
     let cam = CH.camera, r = CH.renderer;
     cam.position.fromArray(CH.player.p);
+    if (CH.shakeAmt) {
+        cam.position.x += (Math.random() - 0.5) * CH.shakeAmt;
+        cam.position.y += (Math.random() - 0.5) * CH.shakeAmt;
+        cam.position.z += (Math.random() - 0.5) * CH.shakeAmt;
+    }
     cam.rotation.set(CH.pitch, CH.yaw, 0);
     cam.updateMatrixWorld();
     if (CH.portals[0] && CH.portals[1]) {
@@ -1811,7 +2301,7 @@ function chVisuals(dt) {
     CH.tex.goo.offset.set(CH.time * 0.02, CH.time * 0.013);
     let d = CH.door;
     if (d) {
-        let target = CH.button && CH.button.pressed ? 1 : 0;
+        let target = CH.button && CH.button.active ? 1 : 0;
         d.amt += Math.sign(target - d.amt) * Math.min(Math.abs(target - d.amt), dt * 2.5);
         d.mesh.position.y = d.baseY + d.amt * 2.55;
         d.open = d.amt > 0.85;
@@ -1820,11 +2310,47 @@ function chVisuals(dt) {
         CH.button.top.position.y = CH.button.p[1] + (CH.button.pressed ? 0.08 : 0.14);
     }
     let P = CH.player;
-    CH.gunKick = Math.max(0, CH.gunKick - dt * 5);
+    CH.gunKick = Math.max(0, CH.gunKick - dt * 4);
     if (P.grounded && Math.hypot(P.v[0], P.v[2]) > 0.5) {
         CH.bob += dt * 9;
     }
-    CH.gun.position.set(0.22 + Math.sin(CH.bob) * 0.008, -0.2 + Math.abs(Math.cos(CH.bob)) * 0.008, -0.62 + CH.gunKick * 0.07);
+    chGunVisuals(dt);
+    // Holes open outwards from the middle instead of just appearing.
+    CH.pv.forEach(function (pv) {
+        let e = Math.min(1, (CH.time - (pv.born || -9)) / 0.22);
+        e = 1 - Math.pow(1 - e, 3);
+        pv.disc.scale.set(CH_PW * e, CH_PH * e, 1);
+        pv.ring.scale.set(CH_PW * e, CH_PH * e, 1);
+    });
+    if (CH.boltT < 1) {
+        CH.boltT = Math.min(1, CH.boltT + dt / 0.09);
+        CH.bolt.position.lerpVectors(CH.boltFrom, CH.boltTo, CH.boltT);
+        CH.bolt.visible = CH.boltT < 1;
+        if (CH.boltT >= 1) {
+            CH.splashT = 0;
+        }
+    }
+    if (CH.splashT < 1) {
+        CH.splashT = Math.min(1, CH.splashT + dt / 0.35);
+        CH.splash.visible = CH.splashT < 1;
+        CH.splash.scale.setScalar(0.4 + CH.splashT * 2.2);
+        CH.splash.material.opacity = 1 - CH.splashT;
+    }
+    CH.tex.field.offset.set(CH.time * 0.13, Math.sin(CH.time * 0.7) * 0.05);
+    let padGlow = 0;
+    CH.pads.forEach(function (pd) {
+        pd.glowAmt = Math.max(0, pd.glowAmt - dt * 2.5);
+        padGlow = Math.max(padGlow, pd.glowAmt);
+        pd.glow.scale.set(1, 1 + pd.glowAmt * 4, 1);
+    });
+    CH.mats.padGlow.opacity = 0.18 + 0.08 * Math.sin(CH.time * 4) + padGlow * 0.5;
+    let tm = CH.wrap.querySelector("#ch_timer"), b = CH.button;
+    if (b && b.timer && b.active && !b.pressed) {
+        tm.style.display = "block";
+        tm.textContent = Math.max(0, b.until - CH.time).toFixed(1);
+    } else {
+        tm.style.display = "none";
+    }
     CH.body.position.fromArray(P.p);
     CH.body.rotation.y = CH.yaw;
     if (CH.crate) {
@@ -1842,9 +2368,14 @@ function chFrame() {
     CH.last = now;
     CH.time += dt;
     if (CH.locked && !CH.done) {
+        CH.playTime += dt;
         chUpdate(dt);
     }
+    if (CH.finale) {
+        chFinaleUpdate(dt);
+    }
     chVisuals(dt);
+    chAmbUpdate();
     chRender();
 }
 
@@ -1925,7 +2456,7 @@ function chLockChange() {
     CH.locked = document.pointerLockElement === CH.canvas;
     CH.keys = {};
     CH.last = performance.now() / 1000;
-    chOverlay(CH.locked ? null : "pause");
+    chOverlay(CH.locked || CH.finale ? null : "pause");
     if (CH.locked && CH.pending) {
         chSay(CH.pending);
         CH.pending = null;
@@ -1943,6 +2474,14 @@ function chKeyDown(e) {
         return;
     }
     let code = e.code;
+    if (CH.finale) {
+        // Q skips the ending; once the credits are up, any key goes back to the console.
+        if (code === "KeyQ" || (CH.finale.credits && CH.time - CH.finale.creditsAt > 1.2)) {
+            e.preventDefault();
+            chFinish();
+        }
+        return;
+    }
     if (CH.locked) {
         CH.keys[code] = true;
         if (/^(Space|Arrow|Key[WASDER])/.test(code)) {
@@ -1980,6 +2519,10 @@ function chMouseMove(e) {
 }
 
 function chMouseDown(e) {
+    if (CH && CH.finale && CH.finale.credits && CH.time - CH.finale.creditsAt > 1.2) {
+        chFinish();
+        return;
+    }
     if (!CH || !CH.locked || CH.done) {
         return;
     }
@@ -2037,10 +2580,813 @@ function chSfx(name) {
             sfxNoise(t, 0.5, 0.2, 500);
             sfxTone(220, t, 0.5, "sawtooth", 0.08, 50);
             break;
+        case "pad":
+            sfxTone(140, t, 0.35, "sine", 0.14, 520);
+            sfxNoise(t, 0.2, 0.08, 900, "bandpass");
+            break;
+        case "tick":
+            sfxTone(1500, t, 0.04, "square", 0.05);
+            break;
         case "done":
             [523, 659, 784, 1047].forEach(function (f, k) { sfxTone(f, t + k * 0.09, 0.18, "triangle", 0.1); });
             break;
     }
+}
+
+// STATS. Kept across sessions, shown in the credits and when you finish.
+
+function chStats() {
+    let s = memLoad().chamberStats || {};
+    return { holes: s.holes || 0, deaths: s.deaths || 0, time: s.time || 0 };
+}
+
+function chStat(key, add) {
+    if (!add) {
+        return;
+    }
+    let s = chStats();
+    s[key] += add;
+    memSet({ chamberStats: s });
+}
+
+function chClock(sec) {
+    sec = Math.round(sec || 0);
+    let m = Math.floor(sec / 60), h = Math.floor(m / 60);
+    let ss = (sec % 60 < 10 ? "0" : "") + (sec % 60);
+    return h ? h + ":" + ((m % 60) < 10 ? "0" : "") + (m % 60) + ":" + ss : m + ":" + ss;
+}
+
+// AMBIENCE. A low drone in a different key for each chamber, air in the vents, a reverb that
+// makes the rooms sound big, hums that get louder as you get near fields, pads and holes,
+// and the odd distant clank. It all runs through one gain, so closing the game silences it.
+
+var CH_ROOTS = [55, 49, 61.74, 51.91, 46.25, 58.27, 43.65, 65.41, 49, 55, 41.2, 51.91, 46.25];
+var CH_DRONE = [[0.5, "sine", 0.07], [1, "sawtooth", 0.045], [1.5, "sawtooth", 0.022], [2.005, "triangle", 0.02]];
+
+function chImpulse(c, dur, decay) {
+    let len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+        let d = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+            d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+        }
+    }
+    return buf;
+}
+
+function chNoiseBuf(c, dur) {
+    let len = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+        d[i] = Math.random() * 2 - 1;
+    }
+    return buf;
+}
+
+function chAmbStart() {
+    let c = sfxCtx();
+    if (!c || !SFX.master) {
+        return;
+    }
+    try {
+        let A = { c: c, srcs: [], master: SFX.master, next: c.currentTime + 2, nextBubble: c.currentTime + 1 };
+        let now = c.currentTime;
+        A.out = c.createGain();
+        A.out.gain.setValueAtTime(0.0001, now);
+        A.out.gain.exponentialRampToValueAtTime(1, now + 3);
+        A.out.connect(SFX.master);
+        A.dry = c.createGain();
+        A.dry.connect(A.out);
+        A.verb = c.createConvolver();
+        A.verb.buffer = chImpulse(c, 3.5, 2.6);
+        A.wet = c.createGain();
+        A.wet.gain.value = 0.55;
+        A.verb.connect(A.wet);
+        A.wet.connect(A.out);
+        A.noise = chNoiseBuf(c, 3);
+        let start = function (src) {
+            src.start(now);
+            A.srcs.push(src);
+            return src;
+        };
+
+        // The drone, through a filter that breathes slowly.
+        A.lp = c.createBiquadFilter();
+        A.lp.type = "lowpass";
+        A.lp.frequency.value = 260;
+        A.lp.Q.value = 3;
+        A.droneGain = c.createGain();
+        A.droneGain.gain.value = 1;
+        A.lp.connect(A.droneGain);
+        A.droneGain.connect(A.dry);
+        A.droneGain.connect(A.verb);
+        let lfo = start(c.createOscillator()), lfoGain = c.createGain();
+        lfo.frequency.value = 0.06;
+        lfoGain.gain.value = 110;
+        lfo.connect(lfoGain);
+        lfoGain.connect(A.lp.frequency);
+        A.drone = CH_DRONE.map(function (d) {
+            let o = start(c.createOscillator()), g = c.createGain();
+            o.type = d[1];
+            o.frequency.value = CH_ROOTS[0] * d[0];
+            o.detune.value = (Math.random() - 0.5) * 8;
+            g.gain.value = d[2];
+            o.connect(g);
+            g.connect(A.lp);
+            return o;
+        });
+
+        // Air moving through vents.
+        let air = start(c.createBufferSource()), bp = c.createBiquadFilter(), airGain = c.createGain();
+        air.buffer = A.noise;
+        air.loop = true;
+        bp.type = "bandpass";
+        bp.frequency.value = 480;
+        bp.Q.value = 0.6;
+        airGain.gain.value = 0.05;
+        air.connect(bp);
+        bp.connect(airGain);
+        airGain.connect(A.dry);
+        let airLfo = start(c.createOscillator()), airLfoGain = c.createGain();
+        airLfo.frequency.value = 0.09;
+        airLfoGain.gain.value = 0.025;
+        airLfo.connect(airLfoGain);
+        airLfoGain.connect(airGain.gain);
+
+        // Hums that fade in as you get close to things.
+        let hum = function (freqs, type, cutoff, wobble) {
+            let g = c.createGain(), f = c.createBiquadFilter();
+            g.gain.value = 0.0001;
+            f.type = "lowpass";
+            f.frequency.value = cutoff;
+            f.connect(g);
+            g.connect(A.dry);
+            g.connect(A.verb);
+            freqs.forEach(function (fr) {
+                let o = start(c.createOscillator());
+                o.type = type;
+                o.frequency.value = fr;
+                o.connect(f);
+            });
+            if (wobble) {
+                let w = start(c.createOscillator()), wg = c.createGain();
+                w.frequency.value = wobble;
+                wg.gain.value = 25;
+                w.connect(wg);
+                wg.connect(f.frequency);
+            }
+            return g;
+        };
+        A.fieldHum = hum([120, 180.6, 241.3], "sawtooth", 1300, 7);
+        A.portalHum = hum([196, 294.3, 392.4], "sine", 2400, 3.1);
+        A.padHum = hum([73.4, 110.2], "square", 380, 1.3);
+        CH.amb = A;
+    } catch (e) {
+        CH.amb = null;
+    }
+}
+
+function chAmbStop(c) {
+    let A = c && c.amb;
+    if (!A) {
+        return;
+    }
+    c.amb = null;
+    try {
+        let now = A.c.currentTime;
+        A.out.gain.cancelScheduledValues(now);
+        A.out.gain.setTargetAtTime(0.0001, now, 0.12);
+        setTimeout(function () {
+            A.srcs.forEach(function (s) {
+                try {
+                    s.stop();
+                } catch (e) { }
+            });
+            try {
+                A.out.disconnect();
+            } catch (e) { }
+        }, 700);
+    } catch (e) { }
+}
+
+function chAmbRetune(i) {
+    let A = CH && CH.amb;
+    if (!A) {
+        return;
+    }
+    let now = A.c.currentTime, root = CH_ROOTS[i % CH_ROOTS.length];
+    A.drone.forEach(function (o, k) { o.frequency.setTargetAtTime(root * CH_DRONE[k][0], now, 1.2); });
+}
+
+// A note into the room: dry plus reverb.
+function chAmbTone(freq, start, dur, type, vol, freqEnd, wet) {
+    let A = CH && CH.amb;
+    if (!A) {
+        return;
+    }
+    let c = A.c, o = c.createOscillator(), g = c.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, start);
+    if (freqEnd) {
+        o.frequency.exponentialRampToValueAtTime(freqEnd, start + dur);
+    }
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol, start + Math.min(0.02, dur / 4));
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g);
+    g.connect(A.dry);
+    if (wet !== 0) {
+        let w = c.createGain();
+        w.gain.value = wet === undefined ? 1 : wet;
+        g.connect(w);
+        w.connect(A.verb);
+    }
+    o.start(start);
+    o.stop(start + dur + 0.05);
+}
+
+// A swell for the finale's chords: slow in, slow out.
+function chAmbPad(freq, start, dur, vol, type) {
+    let A = CH && CH.amb;
+    if (!A) {
+        return;
+    }
+    let c = A.c, o = c.createOscillator(), g = c.createGain();
+    o.type = type || "triangle";
+    o.frequency.value = freq;
+    o.detune.value = (Math.random() - 0.5) * 10;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol, start + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g);
+    g.connect(A.dry);
+    g.connect(A.verb);
+    o.start(start);
+    o.stop(start + dur + 0.05);
+}
+
+function chAmbNoise(start, dur, vol, freq, type, freqEnd) {
+    let A = CH && CH.amb;
+    if (!A) {
+        return;
+    }
+    let c = A.c, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = A.noise;
+    src.loop = true;
+    f.type = type || "lowpass";
+    f.frequency.setValueAtTime(freq, start);
+    if (freqEnd) {
+        f.frequency.exponentialRampToValueAtTime(freqEnd, start + dur);
+    }
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol, start + Math.min(0.05, dur / 3));
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(A.dry);
+    g.connect(A.verb);
+    src.start(start, Math.random() * 2);
+    src.stop(start + dur + 0.05);
+}
+
+function chBoxDist(p, b) {
+    let d = 0;
+    for (let a = 0; a < 3; a++) {
+        let v = Math.max(b.min[a] - p[a], 0, p[a] - b.max[a]);
+        d += v * v;
+    }
+    return Math.sqrt(d);
+}
+
+function chAmbUpdate() {
+    let A = CH.amb;
+    if (!A) {
+        return;
+    }
+    let c = A.c, now = c.currentTime, P = CH.player.p;
+    // If something else rebuilt the master volume, plug back into the new one.
+    if (SFX.master && SFX.master !== A.master) {
+        try {
+            A.out.disconnect();
+        } catch (e) { }
+        A.out.connect(SFX.master);
+        A.master = SFX.master;
+    }
+    let near = function (list, fn, range) {
+        let best = Infinity;
+        list.forEach(function (x) {
+            if (x) {
+                best = Math.min(best, fn(x));
+            }
+        });
+        let k = Math.max(0, 1 - best / range);
+        return k * k;
+    };
+    let fieldK = near(CH.fields || [], function (f) { return chBoxDist(P, f); }, 7);
+    let portalK = near(CH.portals, function (q) { return Math.hypot(P[0] - q.p[0], P[1] - q.p[1], P[2] - q.p[2]); }, 6);
+    let padK = near(CH.pads || [], function (pd) { return Math.hypot(P[0] - pd.p[0], P[1] - CH_EYE - pd.p[1], P[2] - pd.p[2]); }, 6);
+    let quiet = CH.finale ? 0 : 1;
+    A.fieldHum.gain.setTargetAtTime(0.0001 + 0.05 * fieldK * quiet, now, 0.15);
+    A.portalHum.gain.setTargetAtTime(0.0001 + 0.03 * portalK * quiet, now, 0.15);
+    A.padHum.gain.setTargetAtTime(0.0001 + 0.04 * padK * quiet, now, 0.15);
+    A.out.gain.setTargetAtTime(CH.locked || CH.finale ? 1 : 0.35, now, 0.3);
+    if (CH.finale) {
+        return;
+    }
+
+    // Now and then, something somewhere in the facility.
+    if (now > A.next) {
+        let r = Math.random(), t = now + 0.05;
+        if (r < 0.3) {
+            chAmbNoise(t, 0.9, 0.09, 260);
+            chAmbTone(70, t, 0.5, "sine", 0.08, 40);
+        } else if (r < 0.55) {
+            chAmbTone(1300 + Math.random() * 1400, t, 2.2, "triangle", 0.012, 0, 1.4);
+        } else if (r < 0.75) {
+            let f = 160 + Math.random() * 80;
+            chAmbTone(f, t, 1.3, "sawtooth", 0.008, f * 2.3, 0.8);
+        } else if (r < 0.9) {
+            chAmbNoise(t, 1.6, 0.03, 900, "bandpass", 2500);
+        } else {
+            [880, 740, 988].forEach(function (f, k) { chAmbTone(f, t + k * 0.18, 0.9, "sine", 0.01, 0, 1.5); });
+        }
+        A.next = now + 2.5 + Math.random() * 5;
+    }
+    // Goo bubbles when you're near goo.
+    if (CH.goo && CH.goo.length && now > A.nextBubble) {
+        let d = Infinity;
+        CH.goo.forEach(function (q) {
+            d = Math.min(d, chBoxDist(P, { min: [q[0], q[4] - 1, q[1]], max: [q[2], q[4], q[3]] }));
+        });
+        let k = Math.max(0, 1 - d / 12);
+        if (k > 0) {
+            let n = 1 + Math.floor(Math.random() * 3);
+            for (let j = 0; j < n; j++) {
+                let f = 120 + Math.random() * 120;
+                chAmbTone(f, now + 0.05 + j * (0.07 + Math.random() * 0.1), 0.14, "sine", 0.05 * k, f * 3, 0.4);
+            }
+        }
+        A.nextBubble = now + 0.4 + Math.random() * 1.4;
+    }
+}
+
+// THE END. After the last chamber: the room comes apart, a ring of holes opens in the dark,
+// the floor lifts you into a vortex, and the credits roll.
+
+var CH_FINALE_LINES = [
+    [0.8, "Oh. You finished. All thirteen."],
+    [4.2, "Nobody finishes. I didn't build an ending. I'm building one now. Hold still."],
+    [9.6, "There. Walls were only ever a suggestion. A strong one. With rivets."],
+    [14.2, "Every hole you ever made, I kept. Here they are. All of them. Looking at you."],
+    [19.0, "Up you go. Mind the ceiling. There isn't one any more."]
+];
+
+function chMidi(n) {
+    return 440 * Math.pow(2, (n - 69) / 12);
+}
+
+function chTexNebula() {
+    return chCanvasTex(1024, 512, function (g) {
+        g.fillStyle = "#04030a";
+        g.fillRect(0, 0, 1024, 512);
+        let cols = ["34,211,197", "255,61,154", "120,70,255", "60,120,255"];
+        for (let i = 0; i < 90; i++) {
+            let x = Math.random() * 1024, y = 120 + Math.random() * 272, r = 40 + Math.random() * 180;
+            let col = cols[i % cols.length], a = 0.03 + Math.random() * 0.07;
+            for (let ox = -1024; ox <= 1024; ox += 1024) {
+                let grd = g.createRadialGradient(x + ox, y, 0, x + ox, y, r);
+                grd.addColorStop(0, "rgba(" + col + "," + a + ")");
+                grd.addColorStop(1, "rgba(" + col + ",0)");
+                g.fillStyle = grd;
+                g.fillRect(x + ox - r, y - r, r * 2, r * 2);
+            }
+        }
+    });
+}
+
+function chSwirlMat(color) {
+    return new THREE.ShaderMaterial({
+        uniforms: {
+            map: { value: CH.tex.glow },
+            res: { value: new THREE.Vector2(1, 1) },
+            color: { value: new THREE.Color(color) },
+            time: { value: 0 },
+            open: { value: 0 }
+        },
+        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: CH_PORTAL_FRAG,
+        side: THREE.DoubleSide
+    });
+}
+
+function chFinale() {
+    let old = CH.group;
+    if (old) {
+        CH.scene.remove(old);
+        old.traverse(function (o) {
+            if (o.geometry) {
+                o.geometry.dispose();
+            }
+        });
+    }
+    if (CH.button) {
+        CH.button.mat.dispose();
+    }
+    CH.solids = [];
+    CH.shootables = [];
+    CH.crate = CH.button = CH.door = null;
+    CH.goo = [];
+    CH.fields = [];
+    CH.pads = [];
+    chClearPortals();
+    CH.done = true;
+    CH.scene.fog = null;
+    CH.renderer.setClearColor(0x020106);
+    CH.wrap.querySelector("#ch_title").textContent = "TESTING COMPLETE";
+    CH.sayTimers.forEach(clearTimeout);
+    chSub("");
+    CH.wrap.querySelector("#ch_overlay").style.display = "none";
+
+    let g = new THREE.Group(), F = { t: 0, said: 0, tiles: [], rings: [], swirlMats: [], y: 0, vel: 0 };
+    CH.group = g;
+    CH.scene.add(g);
+    CH.finale = F;
+
+    // The sky behind the walls: a nebula and a few thousand stars.
+    F.nebTex = chTexNebula();
+    CH.tex.nebula = F.nebTex;
+    F.nebula = new THREE.Mesh(new THREE.SphereGeometry(185, 48, 24), new THREE.MeshBasicMaterial({ map: F.nebTex, side: THREE.BackSide, depthWrite: false }));
+    g.add(F.nebula);
+    let starPos = [], starCol = [];
+    for (let i = 0; i < 3000; i++) {
+        let u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 55, s = Math.sqrt(1 - u * u);
+        starPos.push(Math.cos(a) * s * r, u * r, Math.sin(a) * s * r);
+        let w = 0.6 + Math.random() * 0.4, tint = Math.random();
+        starCol.push(tint < 0.15 ? w : w * 0.85, tint > 0.85 ? w * 0.7 : w * 0.9, w);
+    }
+    let sg = new THREE.BufferGeometry();
+    sg.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
+    sg.setAttribute("color", new THREE.Float32BufferAttribute(starCol, 3));
+    F.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, map: CH.tex.glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    g.add(F.stars);
+
+    // The last room, built out of separate tiles so it can come apart.
+    let tileGeo = new THREE.BoxGeometry(2, 2, 0.25);
+    let addTile = function (x, y, z, ry, rx, dir, delay) {
+        let m = new THREE.Mesh(tileGeo, Math.random() < 0.55 ? CH.mats.p : CH.mats.m);
+        m.position.set(x, y, z);
+        m.rotation.set(rx, ry, 0);
+        g.add(m);
+        let v = new THREE.Vector3().fromArray(dir).multiplyScalar(5 + Math.random() * 9);
+        v.x += (Math.random() - 0.5) * 4;
+        v.y += (Math.random() - 0.5) * 4 + 1.5;
+        v.z += (Math.random() - 0.5) * 4;
+        F.tiles.push({ m: m, v: v, delay: delay, spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(5) });
+    };
+    for (let i = 0; i < 8; i++) {
+        let u = -7 + i * 2;
+        for (let j = 0; j < 4; j++) {
+            let y = 1 + j * 2, d = 5.6 + (3 - j) * 0.25 + Math.random() * 0.9;
+            addTile(u, y, -8.125, 0, 0, [0, 0, -1], d);
+            addTile(u, y, 8.125, 0, 0, [0, 0, 1], d);
+            addTile(8.125, y, u, Math.PI / 2, 0, [1, 0, 0], d);
+            addTile(-8.125, y, u, Math.PI / 2, 0, [-1, 0, 0], d);
+        }
+        for (let k = 0; k < 8; k++) {
+            let w = -7 + k * 2;
+            addTile(u, 8.125, w, 0, Math.PI / 2, [0, 1, 0], 5 + Math.random() * 0.8);
+            if (Math.hypot(u, w) > 3.5) {
+                addTile(u, -0.125, w, 0, Math.PI / 2, [0, -0.4, 0], 7 + Math.random() * 1.5);
+            }
+        }
+    }
+    let lamp = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), CH.mats.strip);
+    lamp.rotation.x = Math.PI / 2;
+    lamp.position.set(0, 7.98, 0);
+    g.add(lamp);
+    F.tiles.push({ m: lamp, v: new THREE.Vector3(0, 6, 0), delay: 5, spin: new THREE.Vector3(2, 1, 0) });
+
+    // The platform you stand on, which will lift you out.
+    F.rise = new THREE.Group();
+    g.add(F.rise);
+    let plat = new THREE.Mesh(new THREE.CylinderGeometry(3, 2.4, 0.6, 48), CH.mats.m);
+    plat.position.y = -0.1;
+    F.rise.add(plat);
+    F.rim = new THREE.MeshBasicMaterial({ color: CH_COLORS[0] });
+    let rim = new THREE.Mesh(new THREE.TorusGeometry(3.0, 0.05, 8, 72), F.rim);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.2;
+    F.rise.add(rim);
+
+    // Swirling motes, in both colours.
+    let N = 900, mc = [];
+    F.motes = [];
+    for (let i = 0; i < N; i++) {
+        F.motes.push({ a: Math.random() * Math.PI * 2, r: 5 + Math.pow(Math.random(), 0.7) * 34, h: -12 + Math.random() * 50, s: 0.15 + Math.random() * 0.4 });
+        let col = new THREE.Color(i % 3 === 2 ? 0xffffff : CH_COLORS[i % 2]);
+        mc.push(col.r, col.g, col.b);
+    }
+    F.moteGeo = new THREE.BufferGeometry();
+    F.moteGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    F.moteGeo.setAttribute("color", new THREE.Float32BufferAttribute(mc, 3));
+    F.moteMat = new THREE.PointsMaterial({ size: 0.45, vertexColors: true, map: CH.tex.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    let motes = new THREE.Points(F.moteGeo, F.moteMat);
+    motes.frustumCulled = false;
+    g.add(motes);
+
+    // A ring of giant holes all around.
+    for (let k = 0; k < 14; k++) {
+        let a = k / 14 * Math.PI * 2, i = k % 2;
+        let rg = new THREE.Group();
+        rg.position.set(Math.cos(a) * 27, 7 + Math.sin(k * 1.7) * 7, Math.sin(a) * 27);
+        rg.lookAt(0, rg.position.y, 0);
+        let sm = chSwirlMat(CH_COLORS[i]);
+        F.swirlMats.push(sm);
+        rg.add(new THREE.Mesh(new THREE.CircleGeometry(1, 64), sm));
+        let ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.1, 64), new THREE.MeshBasicMaterial({ color: CH_COLORS[i], side: THREE.DoubleSide }));
+        ring.position.z = 0.01;
+        rg.add(ring);
+        // No depth test: a camera-facing glow would otherwise cut through the tilted disc in a hard line.
+        let halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: CH.tex.glow, color: CH_COLORS[i], transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0.35 }));
+        halo.scale.setScalar(4.5);
+        halo.position.z = -0.2;
+        rg.add(halo);
+        rg.visible = false;
+        g.add(rg);
+        F.rings.push({ g: rg, at: 10.2 + k * 0.32, note: [69, 72, 76, 79, 81, 84, 88][k % 7] + (k >= 7 ? 12 : 0) });
+    }
+
+    // The way out, straight up.
+    F.exit = new THREE.Group();
+    F.exit.position.set(0, 64, 0);
+    F.exit.rotation.x = Math.PI / 2;
+    let exitSwirl = chSwirlMat(0xbff6ff);
+    F.swirlMats.push(exitSwirl);
+    F.exit.add(new THREE.Mesh(new THREE.CircleGeometry(1, 96), exitSwirl));
+    [[CH_COLORS[0], 1.0, 1.06], [CH_COLORS[1], 1.12, 1.2]].forEach(function (r) {
+        F.exit.add(new THREE.Mesh(new THREE.RingGeometry(r[1], r[2], 96), new THREE.MeshBasicMaterial({ color: r[0], side: THREE.DoubleSide })));
+    });
+    let exitHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: CH.tex.glow, color: 0xbff6ff, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
+    exitHalo.scale.setScalar(5);
+    F.exit.add(exitHalo);
+    F.exit.scale.setScalar(0.001);
+    F.exit.visible = false;
+    g.add(F.exit);
+    F.beamMat = new THREE.MeshBasicMaterial({ color: 0x9ff3ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    F.beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 64, 40, 1, true), F.beamMat);
+    F.beam.position.y = 32;
+    g.add(F.beam);
+
+    // Two coloured lights circling, so the flying tiles catch them.
+    F.lights = [0, 1].map(function (i) {
+        let l = new THREE.PointLight(CH_COLORS[i], 0, 30, 2);
+        g.add(l);
+        return l;
+    });
+
+    let P = CH.player;
+    P.p = [0, 0.2 + CH_EYE, 0];
+    P.v = [0, 0, 0];
+    CH.yaw = 0;
+    CH.pitch = 0.05;
+    CH.gun.visible = true;
+    chFinaleMusic();
+}
+
+function chEase(x) {
+    x = Math.max(0, Math.min(1, x));
+    return x * x * (3 - 2 * x);
+}
+
+function chFinaleUpdate(dt) {
+    let F = CH.finale, t = (F.t += dt), P = CH.player;
+    while (F.said < CH_FINALE_LINES.length && t >= CH_FINALE_LINES[F.said][0]) {
+        chSay([CH_FINALE_LINES[F.said][1]]);
+        F.said++;
+    }
+    CH.shakeAmt = t > 3 && t < 7 ? 0.09 * chEase((t - 3) / 2) * (t > 5.6 ? Math.max(0, 1 - (t - 5.6) / 1.4) : 1) :
+        t > 20.5 && t < 23 ? 0.05 * (t - 20.5) : 0;
+    F.swirlMats.forEach(function (m) { m.uniforms.time.value = CH.time; });
+    F.stars.rotation.y += dt * 0.01;
+    F.nebula.rotation.y -= dt * 0.004;
+
+    // The room comes apart.
+    F.tiles.forEach(function (tl) {
+        if (t < tl.delay || !tl.m.visible) {
+            return;
+        }
+        tl.m.position.addScaledVector(tl.v, dt);
+        tl.v.multiplyScalar(1 + dt * 0.25);
+        tl.m.rotation.x += tl.spin.x * dt;
+        tl.m.rotation.y += tl.spin.y * dt;
+        tl.m.rotation.z += tl.spin.z * dt;
+        if (tl.m.position.length() > 170) {
+            tl.m.visible = false;
+        }
+    });
+
+    // Motes swirl in once the walls are gone, faster as you rise, streaming past on the way out.
+    let mk = chEase((t - 6) / 4), spin = 1 + chEase((t - 13) / 7) * 2 + (t > 20.5 ? (t - 20.5) * 3 : 0);
+    F.moteMat.opacity = mk * 0.95;
+    let arr = F.moteGeo.attributes.position.array;
+    F.motes.forEach(function (m, i) {
+        m.a += m.s * spin * dt;
+        if (t > 20.5 && t < 23) {
+            m.h -= dt * 60;
+            if (m.h < F.y - 20) {
+                m.h += 70;
+            }
+        }
+        arr[i * 3] = Math.cos(m.a) * m.r;
+        arr[i * 3 + 1] = m.h + Math.sin(m.a * 3 + i) * 0.6;
+        arr[i * 3 + 2] = Math.sin(m.a) * m.r;
+    });
+    F.moteGeo.attributes.position.needsUpdate = true;
+
+    // The ring of holes opens, one after another, each with a chime.
+    F.rings.forEach(function (rg) {
+        let k = Math.max(0, Math.min(1, (t - rg.at) / 0.7));
+        if (k > 0 && !rg.chimed) {
+            rg.chimed = true;
+            if (CH.amb) {
+                let n = CH.amb.c.currentTime + 0.02;
+                chAmbTone(chMidi(rg.note), n, 2.5, "sine", 0.05, 0, 1.6);
+                chAmbTone(chMidi(rg.note + 12), n, 1.2, "triangle", 0.015, 0, 1.6);
+                chAmbNoise(n, 0.5, 0.04, 2500, "highpass");
+            }
+        }
+        rg.g.visible = k > 0;
+        let e = k < 1 ? 1 - Math.pow(1 - k, 3) * Math.cos(k * 5) : 1;
+        let pulse = 1 + Math.sin(CH.time * 2 + rg.at) * 0.03;
+        rg.g.scale.set(3.2 * e * pulse, 5.2 * e * pulse, 1);
+    });
+
+    // Lights circle the platform; the rim and the gun flicker between the two colours.
+    let lk = chEase((t - 5) / 2) * 1.3;
+    F.lights.forEach(function (l, i) {
+        let a = CH.time * 0.8 + i * Math.PI;
+        l.position.set(Math.cos(a) * 7, F.rise.position.y + 4 + Math.sin(CH.time * 1.3 + i) * 2, Math.sin(a) * 7);
+        l.intensity = lk;
+    });
+    F.rim.color.setHex(CH_COLORS[Math.floor(CH.time * 2) % 2]);
+    if (t > 5) {
+        CH.gunTarget.setHex(CH_COLORS[Math.floor(t / 1.2) % 2]);
+        CH.gunKick = Math.max(CH.gunKick, 0.15 + 0.15 * Math.sin(t * 4));
+    }
+
+    // The way out opens above, and the platform lifts you to it.
+    let ek = chEase((t - 15.5) / 2.5);
+    F.exit.visible = ek > 0;
+    F.exit.scale.setScalar(Math.max(0.001, ek * 11));
+    F.exit.rotation.z += dt * 0.3;
+    F.beamMat.opacity = chEase((t - 16.5) / 2) * 0.16 + (t > 20.5 ? Math.min(0.2, (t - 20.5) * 0.1) : 0);
+    let rise = chEase((t - 13) / 7.5) * 14;
+    F.rise.position.y = rise;
+    if (t < 20.5) {
+        F.y = rise + 0.2 + CH_EYE;
+    } else if (t < 23) {
+        F.vel += dt * (20 + F.vel * 1.2);
+        F.y = Math.min(F.y + F.vel * dt, 63);
+        CH.gun.visible = false;
+    }
+    if (!F.flashed) {
+        P.p = [0, F.y, 0];
+        if (t > 18) {
+            CH.pitch += (1.45 - CH.pitch) * Math.min(1, dt * 1.6);
+        }
+        let fov = 75 + (t > 20.5 ? Math.min(45, Math.pow(t - 20.5, 2) * 9) : 0);
+        if (Math.abs(CH.camera.fov - fov) > 0.01) {
+            CH.camera.fov = fov;
+            CH.camera.updateProjectionMatrix();
+        }
+    }
+
+    // Through: a white-out, then drifting in open space for the credits.
+    if (!F.flashed && t >= 23) {
+        F.flashed = true;
+        let w = CH.wrap.querySelector("#ch_white");
+        w.style.transition = "none";
+        w.style.opacity = "1";
+        CH.timers.push(setTimeout(function () {
+            w.style.transition = "opacity 2.5s";
+            w.style.opacity = "0";
+        }, 60));
+        F.tiles.forEach(function (tl) { tl.m.visible = false; });
+        F.rings.forEach(function (rg) { rg.g.visible = false; });
+        F.rise.visible = F.exit.visible = F.beam.visible = false;
+        F.lights.forEach(function (l) { l.intensity = 0; });
+        P.p = [0, 6, 0];
+        CH.pitch = 0.15;
+        CH.camera.fov = 75;
+        CH.camera.updateProjectionMatrix();
+        F.motes.forEach(function (m) {
+            m.h = -8 + Math.random() * 30;
+            m.r = 10 + Math.random() * 40;
+        });
+    }
+    if (F.flashed) {
+        CH.yaw += dt * 0.06;
+        if (!F.credits && t >= 23.6) {
+            chCredits();
+        }
+    }
+}
+
+function chFinaleMusic() {
+    let A = CH.amb;
+    if (!A) {
+        return;
+    }
+    let t0 = A.c.currentTime + 0.05;
+    A.droneGain.gain.setTargetAtTime(0.0001, t0 + 4, 1.2);
+    // The rumble before the walls go.
+    chAmbNoise(t0 + 2.8, 3, 0.12, 120, "lowpass", 400);
+    chAmbTone(48, t0 + 2.8, 3, "sawtooth", 0.05, 36, 0.5);
+    // The walls go.
+    chAmbNoise(t0 + 5, 2.4, 0.4, 900, "lowpass", 120);
+    chAmbTone(70, t0 + 5, 2, "sine", 0.3, 28, 0.6);
+    chAmbNoise(t0 + 5.05, 1.8, 0.08, 3000, "highpass", 6000);
+    // Then music: a progression that builds, bar by bar, up to the exit.
+    let bars = [[57, 60, 64], [53, 57, 60], [48, 55, 64], [55, 59, 62], [57, 60, 64], [53, 57, 60], [52, 56, 59]];
+    let bar = 2.2, m0 = t0 + 5.6;
+    bars.forEach(function (ch, b) {
+        let s = m0 + b * bar, build = 0.5 + b / bars.length;
+        ch.forEach(function (n) {
+            chAmbPad(chMidi(n), s, bar + 0.6, 0.018 * build, "triangle");
+            chAmbPad(chMidi(n + 12), s, bar + 0.6, 0.006 * build, "sine");
+        });
+        chAmbPad(chMidi(ch[0] - 24), s, bar + 0.3, 0.05 * build, "sine");
+        if (b >= 2) {
+            [0, 1, 2, 1, 0, 1, 2, 3].forEach(function (k, j) {
+                let n = k < 3 ? ch[k] + 12 : ch[0] + 24;
+                chAmbTone(chMidi(n), s + j * bar / 8, 0.45, "triangle", 0.03 * build, 0, 0.9);
+            });
+        }
+        if (b >= 4) {
+            [0, 0.5, 1, 1.5].forEach(function (k) {
+                chAmbNoise(s + k * bar / 2, 0.3, 0.05, 70, "lowpass");
+                chAmbTone(55, s + k * bar / 2, 0.25, "sine", 0.12, 38, 0.2);
+            });
+        }
+    });
+    // The pull upwards.
+    chAmbNoise(t0 + 20.5, 2.6, 0.14, 200, "bandpass", 5000);
+    chAmbTone(110, t0 + 20.5, 2.6, "sawtooth", 0.035, 880, 0.6);
+    // Through: one big bright chord.
+    let fl = t0 + 23;
+    [45, 57, 61, 64, 69, 73, 76, 81].forEach(function (n, k) {
+        chAmbPad(chMidi(n), fl, 7, k === 0 ? 0.08 : 0.03, k % 2 ? "sine" : "triangle");
+    });
+    chAmbNoise(fl, 4, 0.12, 4000, "highpass");
+}
+
+// Credits music: slow and gentle, for as long as the credits roll.
+function chCreditsMusic(from) {
+    let bars = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 60], [55, 59, 62, 66]];
+    let bar = 3.2;
+    for (let b = 0; b < 12; b++) {
+        let ch = bars[b % 4], s = from + b * bar;
+        chAmbPad(chMidi(ch[0] - 12), s, bar + 0.5, 0.03, "sine");
+        ch.forEach(function (n) { chAmbPad(chMidi(n), s, bar + 0.8, 0.01, "triangle"); });
+        [0, 2, 1, 3, 2, 1].forEach(function (k, j) {
+            chAmbTone(chMidi(ch[k] + 12), s + j * bar / 6, 1.4, "sine", 0.022, 0, 1.4);
+        });
+    }
+}
+
+function chCredits() {
+    let F = CH.finale;
+    F.credits = true;
+    F.creditsAt = CH.time;
+    let st = chStats(), names = chLevels().map(function (L, i) { return chPad(i + 1) + "&nbsp;&nbsp;" + L.name + "&nbsp;&nbsp;&#10003;"; });
+    let row = function (a, b) { return "<div class='ch_cr_row'><span>" + a + "</span><span>" + b + "</span></div>"; };
+    let el = document.createElement("div");
+    el.id = "ch_credits";
+    el.innerHTML = "<div class='ch_cr_roll'>" +
+        "<h1>TESTING COMPLETE</h1><div class='ch_cr_sub'>All thirteen chambers. Every last one.</div>" +
+        "<h2>YOUR RESULTS</h2>" +
+        row("Chambers finished", "13 / 13") + row("Holes made", st.holes) + row("Times dissolved", st.deaths) + row("Time spent testing", chClock(st.time)) +
+        "<h2>CHAMBERS</h2><div class='ch_cr_list'>" + names.join("<br>") + "</div>" +
+        "<h2>CREDITS</h2>" +
+        row("Chamber design", "me") + row("Hole physics", "also me") + row("Goo", "supplier unknown") +
+        row("Crates", "printed on demand") + row("Cleansing fields", "me, on a good day") + row("Launch pads", "a spring I found") +
+        row("Test subject", "you, apparently") + row("Supervision", "constant") +
+        "<div class='ch_cr_note'>No crates were harmed in the making of these tests.<br>Several were dissolved.</div>" +
+        "<div class='ch_cr_note'>Thank you for testing.<br>There's no cake. There's the console.<br>It's warmer than it sounds.</div>" +
+        "</div><div class='ch_cr_hint'>Click or press any key to return to the console</div>";
+    el.onclick = function () {
+        if (CH && CH.time - F.creditsAt > 1.2) {
+            chFinish();
+        }
+    };
+    CH.wrap.appendChild(el);
+    if (CH.amb) {
+        chCreditsMusic(CH.amb.c.currentTime + 2.5);
+    }
+    CH.timers.push(setTimeout(function () {
+        if (CH && CH.finale) {
+            chFinish();
+        }
+    }, 42000));
 }
 
 // SOUND. Everything is synthesized with Web Audio, so there are no files to load.
@@ -3379,7 +4725,7 @@ var ACHIEVEMENT_HOWTO = {
     keptcube: "Name your cube and come back to it. When I tell you to incinerate it, type 'refuse'. I ask once per visit. Refuse 3 times and I'll give up. I never give up.",
     inbox: "Type 'mail', then 'read N' until nothing is unread. New mail keeps arriving as you visit and do things. Keep up.",
     numbers: "That one you work out yourself. It's the whole point. Some error codes are worth more than others.",
-    chambers: "Type 'chamber' and finish all 5 test chambers. Holes go on pale honeycomb walls only. In the last one, fall from somewhere high."
+    chambers: "Type 'chamber' and finish all 13 test chambers. Holes go on pale honeycomb surfaces only. Fields wipe your holes, pads throw you, and falling is free speed."
 };
 
 function achievementNorm(x) {

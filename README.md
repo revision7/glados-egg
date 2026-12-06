@@ -21,7 +21,7 @@ A game based on Portal's GLaDOS, with its own mini-games, can be played and won.
 - **A hidden DOS file system** (`dir`, `cd`, `type`): logs, personnel files, locked folders and a classified recipe. Something old is still running in there.
 - **Companion Cube** (`cube`): a pet that remembers you. GLaDOS has opinions about it.
 - **Mail** (`mail`): messages that arrive as you keep coming back.
-- **Test Chambers** (`chamber`): a first-person 3D puzzle game. Shoot two linked holes onto pale walls, walk in one and out the other, carry a crate to a button, and use momentum to fly over goo. Five chambers, mouse and keyboard.
+- **Test Chambers** (`chamber`): a first-person 3D puzzle game. Shoot two linked holes onto pale walls, walk in one and out the other, carry a crate to a button, dodge cleansing fields, bounce off launch pads, beat a timed door, and use momentum to fly over goo. Thirteen chambers with ambient sound, a finale and credits. Mouse and keyboard.
 - **Classics:** chess, and a dinosaur runner, Pac-Man and Galaga that open inside the console.
 - **13 achievements** (`achievements`).
 - **Sound effects**, all generated in the browser. `sound off` turns them off.
@@ -219,12 +219,22 @@ Joshua only answers after you've unlocked `C:\APERTURE\NORAD` at least once. Bef
 Messages arrive as you keep visiting and as you do things: unlock NORAD, refuse or launch in the war game, crash GLaDOS, read the cake recipe, decide the cube's fate, draw with Joshua, and win the cake. There are 12 in total. Read everything in your inbox, so nothing is unread, for **Inbox Zero**. The welcome message tells you when new mail has arrived.
 
 ### Test Chambers (`chamber`)
-Type `chamber` to start the next chamber you haven't finished, or `chamber N` to replay one you have. Click to capture the mouse. Mouse looks, WASD or arrows move, Space jumps, left click makes the teal hole, right click the pink one, E picks up or drops the crate, R restarts the chamber. Esc pauses, and Q while paused goes back to the console. Holes only go on the pale honeycomb surfaces, never on dark metal. Whatever speed you go into one hole with, you come out of the other with, in its direction. three.js is loaded from cdnjs the first time you play.
+Type `chamber` to start the next chamber you haven't finished, or `chamber N` to replay one you have. Click to capture the mouse. Mouse looks, WASD or arrows move, Space jumps, left click makes the teal hole, right click the pink one, E picks up or drops the crate, R restarts the chamber. Esc pauses, and Q while paused goes back to the console. Holes only go on the pale honeycomb surfaces, never on dark metal. Walking through a shimmering blue cleansing field closes both your holes, and a crate that touches one is destroyed and replaced. Yellow launch pads throw you, always to the same spot. Whatever speed you go into one hole with, you come out of the other with, in its direction. three.js is loaded from cdnjs the first time you play.
 1. **Orientation:** both holes are already there. Walk into the teal one in the dividing wall, then go to the exit.
 2. **Altitude:** the pink hole is fixed above the platform. Put teal on any pale wall at floor level and walk in.
 3. **Freight:** put pink on the east wall above the ledge and teal on a wall you can reach. Go through, pick up the crate (E), jump down, drop it on the red button, and go through the door while it's open.
 4. **Delivery:** pick up the crate, put pink on the pale panel above the island and teal on the south wall behind you, and walk through with the crate. Drop it on the button.
-5. **Momentum:** put pink on the pale pillar above the perch and teal low on the south wall, and walk through to get up onto the perch. Then put pink high on the south wall and teal on the floor beside the perch, and jump off the perch into it. You fly out of the south wall and over the goo. Finishing all five earns **Through and Through**.
+5. **Momentum:** put pink on the pale pillar above the perch and teal low on the south wall, and walk through to get up onto the perch. Then put pink high on the south wall and teal on the floor beside the perch, and jump off the perch into it. You fly out of the south wall and over the goo.
+6. **Grid:** holes you make before the field vanish when you walk through it. Cross first, then put teal on the low pale panel on the east wall and pink on the panel above the platform, and walk in.
+7. **Springboard:** put pink high on the south wall and teal on the floor where the pad drops you (a few metres to its right). Step on the pad. You fall into the floor hole and fly out of the wall, over the goo.
+8. **Countdown:** the door stays open for 5 seconds after you step off the button. First put pink on the pale panel above the platform and teal on the south wall near the button. Then stand on the button and run straight through.
+9. **Customs:** the field destroys the crate. Pick it up, put teal on the near west panel and pink on the far east panel, and carry the crate through the hole instead. Drop it on the button.
+10. **Postage:** put pink on the pale patch in the ceiling above the cage and teal on the pale dais. Drop the crate into the dais hole. It falls out of the ceiling onto the button. If you fall in yourself, press R.
+11. **Vantage:** put teal on the south wall. Bounce on the pad and, at the top of a bounce, put pink on the top of the platform. Walk off the pad and into the teal hole.
+12. **Terminal:** put teal on the floor and pink on the ceiling directly above it, and step in. You fall in a loop, getting faster. Then put pink high on the south wall. On the next pass you fly out of it, all the way over the long goo pit.
+13. **Graduation:** carry the crate to the island as in chamber 4 (pink on the pale panel above the island, teal on the south wall) and drop it on the button. Bounce on the island pad and, at the top, put teal on the top of the platform. Walk into the pink hole to come out on top, and go through the door. Finishing all thirteen earns **Through and Through** and plays the ending, followed by credits with your stats (holes made, times dissolved, time spent testing). Press Q to skip the ending, and any key once the credits are rolling to go back to the console.
+
+Each chamber has its own ambient sound: a low drone in a different key, air in the vents, distant clanks, goo that bubbles, and hums that get louder as you get near a field, a pad or a hole. `sound off` turns it all off.
 
 ### Chess, Dino, Pac-Man, Galaga
 - **Chess** (`chess`): win by checkmate. The AI is simple.
@@ -251,7 +261,7 @@ Type `achievements` to see your progress, `help` plus an achievement's name or n
 | 10 | Cube Keeper | Refuse to incinerate your cube 3 times. |
 | 11 | Inbox Zero | Read every message in your inbox, so none are unread. |
 | 12 | Winner Gets the Cake. The Cake Is a Lie. | Type `4 8 15 16 23 42` after at least one other command (the real win: the cake ending). |
-| 13 | Through and Through | Finish all 5 test chambers (`chamber`). |
+| 13 | Through and Through | Finish all 13 test chambers (`chamber`). |
 
 Some pairs can't both come from one playthrough:
 - "Mutually Assured Destruction" and "The Only Winning Move": play `global` twice.
