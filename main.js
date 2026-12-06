@@ -455,6 +455,12 @@ var CH_STYLE = [
     "#ch_overlay h2{margin:0 0 6px;font-size:18px;letter-spacing:3px;color:#f2c46a;font-weight:normal}",
     "#ch_overlay .ch_go{display:inline-block;margin:8px 0 14px;padding:6px 14px;border:1px solid #e8b04a;color:#f2c46a}",
     "#ch_overlay .ch_keys{color:#b78116}",
+    "#ch_overlay .ch_pick{margin-top:14px;padding-top:12px;border-top:1px solid #4a3410}",
+    "#ch_overlay .ch_pick_t{font-size:11px;letter-spacing:2px;color:#b78116;margin-bottom:6px}",
+    "#ch_overlay .ch_pick button{font:inherit;font-size:12px;width:36px;margin:2px;padding:4px 0;background:transparent;color:#f2c46a;border:1px solid #6b4b14;cursor:pointer}",
+    "#ch_overlay .ch_pick button:hover:not(:disabled){background:#3a2a0e}",
+    "#ch_overlay .ch_pick button.ch_cur{background:#e8b04a;color:#14110c;border-color:#e8b04a}",
+    "#ch_overlay .ch_pick button:disabled{opacity:.3;cursor:default}",
     "#ch_fade,#ch_flash{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;pointer-events:none;transition:opacity .6s}",
     "#ch_fade{background:#000}",
     "#ch_white{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;pointer-events:none;background:#fff}",
@@ -2445,8 +2451,30 @@ function chOverlay(mode) {
         "<div class='ch_go'>" + (mode === "pause" ? "Click to resume" : "Click to enter") + "</div>" +
         "<div class='ch_keys'>Mouse: look &nbsp;·&nbsp; WASD or arrows: move &nbsp;·&nbsp; Space: jump<br>" + gun + "<br>" +
         "E: pick up or drop &nbsp;·&nbsp; R: restart the chamber<br>" +
-        "Esc: pause &nbsp;·&nbsp; Q while paused: back to the console</div></div>";
+        "Esc: pause &nbsp;·&nbsp; Q while paused: back to the console</div>" + chPicker() + "</div>";
+    o.querySelectorAll(".ch_pick button").forEach(function (b) {
+        b.onclick = function (e) {
+            e.stopPropagation();
+            let n = parseInt(b.getAttribute("data-n"), 10);
+            if (!b.disabled && n !== CH.level) {
+                chLoadLevel(n);
+                chOverlay(mode);
+            }
+        };
+    });
     o.style.display = "flex";
+}
+
+// A row of chamber numbers on the start and pause screens. Finished chambers and the next one
+// are open; the rest are locked.
+function chPicker() {
+    let best = memLoad().chamberBest || 0, html = "<div class='ch_pick'><div class='ch_pick_t'>Choose a chamber</div>";
+    chLevels().forEach(function (L, i) {
+        let open = i <= best;
+        html += "<button data-n='" + i + "'" + (open ? "" : " disabled") + (i === CH.level ? " class='ch_cur'" : "") +
+            " title='" + (open ? L.name : "Locked") + "'>" + chPad(i + 1) + "</button>";
+    });
+    return html + "</div>";
 }
 
 function chLockChange() {
